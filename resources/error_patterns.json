@@ -1,0 +1,161 @@
+{
+  "patterns": [
+    {
+      "id": "duplicate_mod_generic",
+      "category": "duplicate_mod",
+      "title": "Duplicate mod detected by loader",
+      "severity": "critical",
+      "status": "confirmed",
+      "confidence": "high",
+      "regex": "(?:Duplicate mods? found|Found duplicate mod(?:\\s+id)?|Mod ID\\s+'?([a-z0-9_\\-]+)'?\\s+is\\s+present\\s+in\\s+multiple\\s+files)",
+      "likely_cause": "Two or more JAR files in the mods folder declare the same mod ID.",
+      "suggested_solutions": [
+        "Remove or quarantine the older duplicate JAR file so only one version of the mod remains.",
+        "Rescan the mods folder in ModAnvil to confirm no duplicate mod IDs remain."
+      ],
+      "auto_repair_supported": true,
+      "repair_action_type": "quarantine_duplicate_mod"
+    },
+    {
+      "id": "unsupported_java_class_version",
+      "category": "unsupported_java_version",
+      "title": "Unsupported Java version (class file version mismatch)",
+      "severity": "critical",
+      "status": "confirmed",
+      "confidence": "high",
+      "regex": "UnsupportedClassVersionError:.*class file version\\s+(\\d+)\\.\\d+.*only recognizes class file versions up to\\s+(\\d+)\\.\\d+",
+      "likely_cause": "Minecraft or one of its mods was compiled with a newer Java version than the Java runtime currently launching the game.",
+      "suggested_solutions": [
+        "Install and configure the required Java version in your Minecraft launcher profile (Minecraft 1.18-1.20.4 requires Java 17; Minecraft 1.20.5+ requires Java 21).",
+        "Verify the Java executable path in launcher profile settings."
+      ],
+      "auto_repair_supported": false
+    },
+    {
+      "id": "unsupported_java_requirement",
+      "category": "unsupported_java_version",
+      "title": "Mod requires a different Java version",
+      "severity": "critical",
+      "status": "confirmed",
+      "confidence": "high",
+      "regex": "(?:requires any version of java|Requires Java\\s+\\d+|Unsupported Java version)",
+      "likely_cause": "One or more installed mods require a newer Java runtime than the instance is currently using.",
+      "suggested_solutions": [
+        "Switch your Minecraft instance's Java runtime to Java 17 (for MC 1.18-1.20.4) or Java 21 (for MC 1.20.5+)."
+      ],
+      "auto_repair_supported": false
+    },
+    {
+      "id": "corrupted_jar_zip",
+      "category": "corrupted_mod_file",
+      "title": "Corrupted or unreadable mod JAR archive",
+      "severity": "critical",
+      "status": "confirmed",
+      "confidence": "high",
+      "regex": "(?:java\\.util\\.zip\\.ZipException|zip END header not found|error in opening zip file|Corrupted jar|invalid LOC header)",
+      "likely_cause": "A mod JAR file in the mods folder is incomplete, truncated, or corrupted (often caused by an interrupted download).",
+      "suggested_solutions": [
+        "Run a ModAnvil scan to locate corrupted JAR files.",
+        "Quarantine the corrupted file and re-download a verified copy from Modrinth."
+      ],
+      "auto_repair_supported": true,
+      "repair_action_type": "disable_mod"
+    },
+    {
+      "id": "memory_oom",
+      "category": "memory_error",
+      "title": "Java Out of Memory error",
+      "severity": "critical",
+      "status": "confirmed",
+      "confidence": "high",
+      "regex": "java\\.lang\\.OutOfMemoryError:\\s*(Java heap space|Metaspace|GC overhead limit exceeded|Direct buffer memory)?",
+      "likely_cause": "Minecraft ran out of allocated JVM memory while loading mods, textures, or world chunks.",
+      "suggested_solutions": [
+        "Increase maximum JVM memory allocation in your launcher profile (e.g. -Xmx4G or -Xmx6G for medium/large modpacks, avoiding allocating more than 75% of system RAM).",
+        "Remove heavy resource packs or check for a memory-leaking mod if RAM usage climbs continuously."
+      ],
+      "auto_repair_supported": false
+    },
+    {
+      "id": "mixin_apply_error",
+      "category": "mixin_error",
+      "title": "Mixin injection or transformation failure",
+      "severity": "error",
+      "status": "suspected",
+      "confidence": "medium",
+      "regex": "(?:MixinApplyError|InvalidMixinException|MixinTransformerError|Critical injection failure|InjectionError)",
+      "likely_cause": "A mod's Mixin failed to patch Minecraft or another mod's bytecode, typically due to a mod version mismatch, wrong Minecraft patch version, or two mods patching the same method.",
+      "suggested_solutions": [
+        "Check if the mixin config name mentioned in the error belongs to an outdated or incompatible mod version.",
+        "Ensure all optimization and rendering mods (e.g. Sodium, Iris, OptiFine/OptiFabric) match your exact Minecraft version.",
+        "Temporarily disable the suspected mod to verify whether the crash stops."
+      ],
+      "auto_repair_supported": true,
+      "repair_action_type": "disable_mod"
+    },
+    {
+      "id": "missing_class_or_method",
+      "category": "missing_class",
+      "title": "Missing class, method, or field linkage error",
+      "severity": "error",
+      "status": "suspected",
+      "confidence": "medium",
+      "regex": "java\\.lang\\.(?:NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError|NoSuchFieldError|IncompatibleClassChangeError):\\s*(.+)",
+      "likely_cause": "A mod called a class or method that does not exist in the currently loaded Minecraft, loader, or library version.",
+      "suggested_solutions": [
+        "Verify all mods match your exact Minecraft version (e.g. 1.20.1 vs 1.20.4) and mod loader.",
+        "Update library mods (Fabric API, Architectury, Cloth Config, GeckoLib, etc.) to compatible versions.",
+        "Note: Mods appearing in the stack trace are only suspected context and should be verified before removal."
+      ],
+      "auto_repair_supported": false
+    },
+    {
+      "id": "registry_error",
+      "category": "registry_error",
+      "title": "Minecraft Registry / ID registration error",
+      "severity": "error",
+      "status": "suspected",
+      "confidence": "medium",
+      "regex": "(?:Registry is already frozen|Duplicate registration|Unregistered intrusive holders|Failed to validate registry|Missing registry entries)",
+      "likely_cause": "Two mods attempted to register conflicting game IDs, a mod registered entries at the wrong lifecycle stage, or a mod was removed from an existing world leaving missing registry entries.",
+      "suggested_solutions": [
+        "Check for recently added or outdated content mods matching the registry key shown in the log.",
+        "Ensure all mods are updated for your Minecraft and loader versions."
+      ],
+      "auto_repair_supported": false
+    },
+    {
+      "id": "mod_incompatibility_generic",
+      "category": "mod_incompatibility",
+      "title": "Explicit mod incompatibility reported",
+      "severity": "critical",
+      "status": "confirmed",
+      "confidence": "high",
+      "regex": "(?:incompatible with|conflicts with|Mod\\s+'?[^']+'?\\s+breaks\\s+)",
+      "likely_cause": "Two installed mods explicitly conflict and cannot be loaded together.",
+      "suggested_solutions": [
+        "Disable or remove one of the conflicting mods.",
+        "Check Modrinth for a compatibility bridge mod or an alternative."
+      ],
+      "auto_repair_supported": true,
+      "repair_action_type": "disable_mod"
+    },
+    {
+      "id": "mod_init_error",
+      "category": "mod_initialization_error",
+      "title": "Mod failed during initialization",
+      "severity": "error",
+      "status": "suspected",
+      "confidence": "medium",
+      "regex": "(?:ModLoadingException|EntrypointException|Failed to load mod|Caught exception from mod|Error during mod initialization)",
+      "likely_cause": "A mod threw an unhandled exception while initializing, often caused by a corrupted config file, incompatible dependency, or mod bug.",
+      "suggested_solutions": [
+        "Inspect the first 'Caused by:' line in the log to identify the root exception.",
+        "Verify dependencies and Minecraft version compatibility for the affected mod.",
+        "Try temporarily disabling the suspected mod (do not rely solely on secondary stack-trace frames)."
+      ],
+      "auto_repair_supported": true,
+      "repair_action_type": "disable_mod"
+    }
+  ]
+}

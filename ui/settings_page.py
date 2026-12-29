@@ -1,0 +1,534 @@
+"""Settings page: clean tabbed layout for Minecraft Instances, AI & Preferences, and Backup Restore Points."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable, Optional
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from core.app_context import AppContext
+from database.models import BackupRecord, MinecraftInstance, ModLoader
+from ui.dialogs import FramelessDialog, ModAnvilMessageBox as QMessageBox
+from ui.icons import make_icon
+from ui.theme import apply_neumorphic_shadow
+from ui.widgets import (
+    CARD_GAP,
+    PAGE_MARGINS,
+    PAGE_SPACING,
+    TAB_MARGINS,
+    TAB_SPACING,
+    build_page_header,
+    set_table_pill,
+    style_modern_table,
+)
+
+
+class InstanceEditDialog(FramelessDialog):
+    """Dialog for adding or editing a Minecraft instance profile."""
+
+    def __init__(
+        self,
+        instance: Optional[MinecraftInstance] = None,
+        directory: str = "",
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(
+            "Edit Instance" if instance else "Add Minecraft Instance",
+            icon_name="settings",
+            parent=parent,
+        )
+        self.set_dialog_width(460)
+        layout = self.body_layout
+        form = QFormLayout()
+        form.setSpacing(10)
+
+        self.name_edit = QLineEdit(instance.name if instance else Path(directory).name)
+        self.dir_edit = QLineEdit(instance.root_dir if instance else directory)
+        self.dir_edit.setReadOnly(instance is not None)
+        self.mc_edit = QLineEdit(instance.mc_version if instance else "")
+        self.mc_edit.setPlaceholderText("e.g. 1.20.1 or 1.21.1")
+
+        self.loader_combo = QComboBox()
+        for loader in (
+            ModLoader.FABRIC,
+            ModLoader.FORGE,
+            ModLoader.NEOFORGE,
+            ModLoader.QUILT,
+            ModLoader.VANILLA,
+            ModLoader.UNKNOWN,
+        ):
+            self.loader_combo.addItem(loader.value, loader)
+        if instance:
+            idx = self.loader_combo.findData(instance.loader)
+            if idx >= 0:
+                self.loader_combo.setCurrentIndex(idx)
+
+        self.loader_ver_edit = QLineEdit(instance.loader_version if instance else "")
+        self.loader_ver_edit.setPlaceholderText("e.g. 0.15.11 or 47.2.0")
+        self.java_edit = QLineEdit(instance.java_version if instance else "")
+        self.java_edit.setPlaceholderText("e.g. Java 17 or Java 21")
+
+        form.addRow("Instance Name:", self.name_edit)
+        form.addRow("Directory:", self.dir_edit)
+        form.addRow("Minecraft Version:", self.mc_edit)
+        form.addRow("Mod Loader:", self.loader_combo)
+        form.addRow("Loader Version:", self.loader_ver_edit)
+        form.addRow("Java Version:", self.java_edit)
+        layout.addLayout(form)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        ok_btn = buttons.button(QDialogButtonBox.Ok)
+        if ok_btn:
+            ok_btn.setObjectName("PrimaryButton")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+
+class SettingsPage(QWidget):
+    """Tabbed Settings screen for Minecraft instances, AI/general config, and backup restore points."""
+
+    def __init__(
+        self,
+        context: AppContext,
+        on_instances_changed: Callable[[], None],
+        on_scan_requested: Optional[Callable[[], None]] = None,
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(parent)
+        self.context = context
+        self.on_instances_changed = on_instances_changed
+        self.on_scan_requested = on_scan_requested
+        self._instances: list[MinecraftInstance] = []
+        self._restore_records: list[BackupRecord] = []
+        self._build_ui()
+        self.refresh()
+
+    def _build_ui(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(*PAGE_MARGINS)
+        root.setSpacing(PAGE_SPACING)
+
+        root.addLayout(build_page_header("settings", "Settings"))
+
+        self.tabs = QTabWidget()
+        root.addWidget(self.tabs, 1)
+
+        self._build_instances_tab()
+        self._build_preferences_tab()
+        self._build_restore_tab()
+
+    # ==================== TAB 1: MINECRAFT INSTANCES ====================
+
+    def _build_instances_tab(self) -> None:
+        tab = QWidget()
+        lay = QVBoxLayout(tab)
+        lay.setContentsMargins(*TAB_MARGINS)
+        lay.setSpacing(TAB_SPACING)
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
+        self.btn_detect = QPushButton("  Auto-Detect Minecraft")
+        self.btn_detect.setObjectName("PrimaryButton")
+        self.btn_detect.setIcon(make_icon("search", size=14, color="#11121a"))
+        self.btn_detect.setCursor(Qt.PointingHandCursor)
+        self.btn_detect.clicked.connect(self._auto_detect)
+
+        self.btn_add_dir = QPushButton("  Add Directory...")
+        self.btn_add_dir.setIcon(make_icon("plus", size=14, color="#cfd5e6"))
+        self.btn_add_dir.setCursor(Qt.PointingHandCursor)
+        self.btn_add_dir.clicked.connect(self._add_manual_dir)
+
+        self.btn_edit_inst = QPushButton("Edit Selected")
+        self.btn_edit_inst.setCursor(Qt.PointingHandCursor)
+        self.btn_edit_inst.clicked.connect(self._edit_selected_instance)
+
+        self.btn_remove_inst = QPushButton("Remove Selected")
+        self.btn_remove_inst.setCursor(Qt.PointingHandCursor)
+        self.btn_remove_inst.clicked.connect(self._remove_selected_instance)
+
+        for b in (self.btn_detect, self.btn_add_dir, self.btn_edit_inst, self.btn_remove_inst):
+            btn_row.addWidget(b)
+        btn_row.addStretch()
+        lay.addLayout(btn_row)
+
+        self.inst_table = QTableWidget(0, 6)
+        self.inst_table.setHorizontalHeaderLabels(
+            ["Instance Name", "MC Version", "Loader", "Java", "Source", "Mods Directory"]
+        )
+        style_modern_table(self.inst_table)
+        self.inst_table.setSelectionMode(QTableWidget.SingleSelection)
+        self.inst_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.inst_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.inst_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.inst_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.inst_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        self.inst_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.Stretch)
+        lay.addWidget(self.inst_table, 1)
+
+        self.tabs.addTab(tab, "Minecraft Instances")
+
+    # ==================== TAB 2: AI & PREFERENCES ====================
+
+    def _build_preferences_tab(self) -> None:
+        tab = QWidget()
+        outer = QVBoxLayout(tab)
+        outer.setContentsMargins(*TAB_MARGINS)
+        outer.setSpacing(TAB_SPACING)
+
+        cols = QHBoxLayout()
+        cols.setSpacing(CARD_GAP)
+
+        # Left card: ModAnvil AI Assistant (zero-setup status, no exposed provider/key clutter)
+        ai_card = QFrame()
+        ai_card.setObjectName("PrefsCard")
+        ai_card.setStyleSheet(
+            "QFrame#PrefsCard { background-color: #151722; border: 1px solid #24283a; border-radius: 14px; }"
+        )
+        apply_neumorphic_shadow(ai_card, blur=8, offset_x=1, offset_y=2, alpha=50)
+        ai_lay = QVBoxLayout(ai_card)
+        ai_lay.setContentsMargins(16, 14, 16, 14)
+        ai_lay.setSpacing(10)
+
+        ai_hdr_row = QHBoxLayout()
+        ai_hdr = QLabel("ModAnvil AI Assistant")
+        ai_hdr.setStyleSheet("font-size: 14px; font-weight: 700; color: #f3f5fc;")
+        ai_hdr_row.addWidget(ai_hdr)
+        ai_hdr_row.addStretch()
+        self.ai_mode_label = QLabel("● Active")
+        self.ai_mode_label.setObjectName("HealthyPill")
+        ai_hdr_row.addWidget(self.ai_mode_label)
+        ai_lay.addLayout(ai_hdr_row)
+
+        ai_desc = QLabel(
+            "Built-in AI troubleshooting is managed automatically by ModAnvil — no setup or "
+            "external API keys are required."
+        )
+        ai_desc.setWordWrap(True)
+        ai_desc.setStyleSheet("font-size: 12.5px; color: #c4cadc; line-height: 1.45;")
+        ai_lay.addWidget(ai_desc)
+
+        ai_privacy = QLabel(
+            "Privacy Protection: ModAnvil automatically redacts local usernames, Windows file paths, "
+            "IP addresses, and session tokens before analyzing diagnostic context."
+        )
+        ai_privacy.setWordWrap(True)
+        ai_privacy.setStyleSheet("font-size: 12px; color: #8c93a8; line-height: 1.45; margin-top: 4px;")
+        ai_lay.addWidget(ai_privacy)
+        ai_lay.addStretch(1)
+
+        # Right card: Storage & Updates
+        st_card = QFrame()
+        st_card.setObjectName("StorageCard")
+        st_card.setStyleSheet(
+            "QFrame#StorageCard { background-color: #151722; border: 1px solid #24283a; border-radius: 14px; }"
+        )
+        apply_neumorphic_shadow(st_card, blur=8, offset_x=1, offset_y=2, alpha=50)
+        st_lay = QVBoxLayout(st_card)
+        st_lay.setContentsMargins(16, 14, 16, 14)
+        st_lay.setSpacing(10)
+
+        st_hdr = QLabel("Storage & Updates")
+        st_hdr.setStyleSheet("font-size: 14px; font-weight: 700; color: #f3f5fc;")
+        st_lay.addWidget(st_hdr)
+
+        st_form = QFormLayout()
+        st_form.setHorizontalSpacing(14)
+        st_form.setVerticalSpacing(10)
+
+        backup_row = QHBoxLayout()
+        backup_row.setSpacing(6)
+        self.backup_dir_edit = QLineEdit()
+        btn_browse_backup = QPushButton("Browse...")
+        btn_browse_backup.setCursor(Qt.PointingHandCursor)
+        btn_browse_backup.clicked.connect(self._browse_backup_dir)
+        backup_row.addWidget(self.backup_dir_edit, 1)
+        backup_row.addWidget(btn_browse_backup)
+        st_form.addRow("Backup Folder:", backup_row)
+        st_lay.addLayout(st_form)
+
+        self.auto_update_check = QCheckBox("Automatically check for compatible mod updates on startup")
+        st_lay.addWidget(self.auto_update_check)
+
+        backup_note = QLabel(
+            "Safety: ModAnvil automatically creates a backup before updating, removing, or repairing "
+            "any mod so changes can be undone at any time."
+        )
+        backup_note.setWordWrap(True)
+        backup_note.setStyleSheet("font-size: 12px; color: #8c93a8; margin-top: 6px;")
+        st_lay.addWidget(backup_note)
+        st_lay.addStretch(1)
+
+        cols.addWidget(ai_card, 1)
+        cols.addWidget(st_card, 1)
+        outer.addLayout(cols)
+
+        save_row = QHBoxLayout()
+        self.btn_save_settings = QPushButton("Save Settings")
+        self.btn_save_settings.setObjectName("PrimaryButton")
+        self.btn_save_settings.setFixedHeight(36)
+        self.btn_save_settings.setMinimumWidth(144)
+        self.btn_save_settings.setCursor(Qt.PointingHandCursor)
+        self.btn_save_settings.clicked.connect(self._save_settings)
+        save_row.addWidget(self.btn_save_settings)
+        save_row.addStretch()
+        outer.addLayout(save_row)
+        outer.addStretch(1)
+
+        self.tabs.addTab(tab, "Preferences")
+
+    # ==================== TAB 3: BACKUP & RESTORE POINTS ====================
+
+    def _build_restore_tab(self) -> None:
+        tab = QWidget()
+        lay = QVBoxLayout(tab)
+        lay.setContentsMargins(*TAB_MARGINS)
+        lay.setSpacing(TAB_SPACING)
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
+        self.btn_restore_selected = QPushButton("Restore Selected File")
+        self.btn_restore_selected.setObjectName("PrimaryButton")
+        self.btn_restore_selected.setCursor(Qt.PointingHandCursor)
+        self.btn_restore_selected.clicked.connect(self._restore_selected_record)
+
+        self.btn_restore_batch = QPushButton("Restore Entire Batch")
+        self.btn_restore_batch.setCursor(Qt.PointingHandCursor)
+        self.btn_restore_batch.clicked.connect(self._restore_selected_batch)
+
+        btn_row.addWidget(self.btn_restore_selected)
+        btn_row.addWidget(self.btn_restore_batch)
+        btn_row.addStretch()
+        lay.addLayout(btn_row)
+
+        self.restore_table = QTableWidget(0, 6)
+        self.restore_table.setHorizontalHeaderLabels(
+            ["Timestamp", "Reason", "Mod", "Version", "Filename", "Restored"]
+        )
+        style_modern_table(self.restore_table)
+        self.restore_table.setSelectionMode(QTableWidget.SingleSelection)
+        self.restore_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.restore_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.restore_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.restore_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.restore_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.Stretch)
+        self.restore_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
+        lay.addWidget(self.restore_table, 1)
+
+        self.tabs.addTab(tab, "Backup && Restore Points")
+
+    # --- Data Refresh & Handlers ---
+
+    def refresh(self) -> None:
+        self._instances = self.context.instance_manager.list_instances()
+        self.inst_table.clearContents()
+        self.inst_table.setRowCount(len(self._instances))
+        for row, inst in enumerate(self._instances):
+            name_it = QTableWidgetItem(inst.name + ("  (Active)" if inst.is_active else ""))
+            name_it.setForeground(QColor("#ffffff" if inst.is_active else "#d4daeb"))
+            self.inst_table.setItem(row, 0, name_it)
+            self.inst_table.setItem(row, 1, QTableWidgetItem(inst.mc_version or "Unknown"))
+
+            loader_txt = inst.loader.value + (f" {inst.loader_version}" if inst.loader_version else "")
+            set_table_pill(
+                self.inst_table,
+                row,
+                2,
+                loader_txt,
+                "lavender" if inst.loader.value != "unknown" else "neutral",
+            )
+            self.inst_table.setItem(row, 3, QTableWidgetItem(inst.java_version or "—"))
+            set_table_pill(
+                self.inst_table,
+                row,
+                4,
+                inst.launcher_type,
+                "healthy" if inst.is_active else "neutral",
+            )
+            dir_it = QTableWidgetItem(inst.mods_dir)
+            dir_it.setForeground(QColor("#8e95ac"))
+            self.inst_table.setItem(row, 5, dir_it)
+
+        ai_ready = bool(self.context.ai_provider and self.context.ai_provider.is_configured())
+        if ai_ready:
+            self.ai_mode_label.setText("● Active")
+            self.ai_mode_label.setObjectName("HealthyPill")
+        else:
+            self.ai_mode_label.setText("● Offline Mode")
+            self.ai_mode_label.setObjectName("WarnPill")
+        self.ai_mode_label.style().unpolish(self.ai_mode_label)
+        self.ai_mode_label.style().polish(self.ai_mode_label)
+
+        self.backup_dir_edit.setText(str(self.context.get_backup_dir()))
+        self.auto_update_check.setChecked(self.context.get_auto_check_updates())
+
+        active = self.context.get_active_instance()
+        self._restore_records = (
+            self.context.backup_manager.list_restore_points(active.id)
+            if active and active.id is not None
+            else []
+        )
+        self.restore_table.clearContents()
+        self.restore_table.setRowCount(len(self._restore_records))
+        for row, rec in enumerate(self._restore_records):
+            self.restore_table.setItem(row, 0, QTableWidgetItem(rec.created_at[:19].replace("T", " ")))
+            set_table_pill(self.restore_table, row, 1, rec.reason, "lavender")
+            self.restore_table.setItem(row, 2, QTableWidgetItem(rec.mod_name or rec.mod_id or "—"))
+            self.restore_table.setItem(row, 3, QTableWidgetItem(rec.mod_version or "—"))
+            self.restore_table.setItem(row, 4, QTableWidgetItem(rec.original_filename))
+            set_table_pill(
+                self.restore_table,
+                row,
+                5,
+                "Restored" if rec.restored else "Available",
+                "healthy" if rec.restored else "neutral",
+            )
+
+    def _restore_selected_record(self) -> None:
+        active = self.context.get_active_instance()
+        row = self.restore_table.currentRow()
+        if not active or not (0 <= row < len(self._restore_records)):
+            QMessageBox.information(self, "Select Backup", "Select a backup record to restore.")
+            return
+        rec = self._restore_records[row]
+        reply = QMessageBox.question(
+            self,
+            "Restore Backup",
+            f"Restore '{rec.original_filename}' back to '{active.mods_dir}'?",
+        )
+        if reply != QMessageBox.Yes:
+            return
+        try:
+            restored = self.context.backup_manager.restore_record(active, rec)
+            QMessageBox.information(self, "Restored", f"Restored file to:\n{restored}")
+            self.refresh()
+            if self.on_scan_requested:
+                self.on_scan_requested()
+        except Exception as exc:
+            QMessageBox.critical(self, "Restore Failed", str(exc))
+
+    def _restore_selected_batch(self) -> None:
+        active = self.context.get_active_instance()
+        row = self.restore_table.currentRow()
+        if not active or not (0 <= row < len(self._restore_records)):
+            QMessageBox.information(self, "Select Backup", "Select any record from the batch to restore.")
+            return
+        batch_id = self._restore_records[row].batch_id
+        reply = QMessageBox.question(
+            self,
+            "Restore Backup Batch",
+            f"Restore ALL files from backup batch '{batch_id}'?",
+        )
+        if reply != QMessageBox.Yes:
+            return
+        try:
+            restored = self.context.backup_manager.restore_batch(active, batch_id)
+            QMessageBox.information(
+                self, "Batch Restored", f"Restored {len(restored)} file(s) from batch {batch_id}."
+            )
+            self.refresh()
+            if self.on_scan_requested:
+                self.on_scan_requested()
+        except Exception as exc:
+            QMessageBox.critical(self, "Batch Restore Failed", str(exc))
+
+    def _auto_detect(self) -> None:
+        detected = self.context.instance_manager.auto_detect_instances()
+        self.refresh()
+        self.on_instances_changed()
+        QMessageBox.information(
+            self,
+            "Instance Detection",
+            f"Detected / registered {len(detected)} Minecraft instance(s).",
+        )
+
+    def _add_manual_dir(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(self, "Select Minecraft Instance or Mods Directory")
+        if not chosen:
+            return
+        dlg = InstanceEditDialog(directory=chosen, parent=self)
+        if dlg.exec() == QDialog.Accepted:
+            try:
+                self.context.instance_manager.add_manual_instance(
+                    Path(chosen),
+                    name=dlg.name_edit.text().strip() or None,
+                    mc_version=dlg.mc_edit.text().strip(),
+                    loader=dlg.loader_combo.currentData(),
+                    loader_version=dlg.loader_ver_edit.text().strip(),
+                    java_version=dlg.java_edit.text().strip(),
+                )
+                self.refresh()
+                self.on_instances_changed()
+            except Exception as exc:
+                QMessageBox.critical(self, "Error Adding Instance", str(exc))
+
+    def _edit_selected_instance(self) -> None:
+        row = self.inst_table.currentRow()
+        if not (0 <= row < len(self._instances)):
+            QMessageBox.information(self, "Select Instance", "Select an instance row first.")
+            return
+        inst = self._instances[row]
+        dlg = InstanceEditDialog(instance=inst, parent=self)
+        if dlg.exec() == QDialog.Accepted and inst.id is not None:
+            self.context.instance_manager.update_instance_metadata(
+                inst.id,
+                name=dlg.name_edit.text().strip(),
+                mc_version=dlg.mc_edit.text().strip(),
+                loader=dlg.loader_combo.currentData(),
+                loader_version=dlg.loader_ver_edit.text().strip(),
+                java_version=dlg.java_edit.text().strip(),
+            )
+            self.refresh()
+            self.on_instances_changed()
+
+    def _remove_selected_instance(self) -> None:
+        row = self.inst_table.currentRow()
+        if not (0 <= row < len(self._instances)):
+            QMessageBox.information(self, "Select Instance", "Select an instance row first.")
+            return
+        inst = self._instances[row]
+        reply = QMessageBox.question(
+            self,
+            "Remove Instance Profile",
+            f"Remove '{inst.name}' from ModAnvil?\n\nYour Minecraft files on disk will NOT be deleted.",
+        )
+        if reply == QMessageBox.Yes and inst.id is not None:
+            self.context.instance_manager.remove_instance(inst.id)
+            self.refresh()
+            self.on_instances_changed()
+
+    def _browse_backup_dir(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(self, "Select Backup Storage Directory")
+        if chosen:
+            self.backup_dir_edit.setText(chosen)
+
+    def _save_settings(self) -> None:
+        backup_path = self.backup_dir_edit.text().strip()
+        if backup_path:
+            self.context.backup_manager.set_backup_root(Path(backup_path))
+        self.context.db.set_setting(
+            "auto_check_updates", "true" if self.auto_update_check.isChecked() else "false"
+        )
+        self.refresh()
+        QMessageBox.information(self, "Settings Saved", "Application settings have been saved.")
