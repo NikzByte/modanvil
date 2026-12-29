@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 APP_NAME = "ModAnvil"
-APP_VERSION = "0.1.1"
+APP_VERSION = "0.1.2"
 
 
 def get_resource_root() -> Path:

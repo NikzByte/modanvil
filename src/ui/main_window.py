@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import ctypes
+import os
+import sys
 from typing import Optional
 
 from PySide6.QtCore import (
@@ -26,6 +29,7 @@ from PySide6.QtGui import (
     QPaintEvent,
     QPixmap,
     QResizeEvent,
+    QShowEvent,
 )
 from PySide6.QtWidgets import (
     QComboBox,
@@ -374,6 +378,7 @@ class MainWindow(QMainWindow):
         self._active_page_idx: int = 0
         self._is_soft_maximized: bool = False
         self._normal_geometry: Optional[QRect] = None
+        self._win11_dwm_rounded: bool = False
         self._page_fade_anim: Optional[QPropertyAnimation] = None
         self._page_fade_widget: Optional[QWidget] = None
 
@@ -681,6 +686,53 @@ class MainWindow(QMainWindow):
                 self.showMaximized()
         self._sync_window_chrome_state()
 
+    @staticmethod
+    def _is_windows_11() -> bool:
+        if os.name != "nt":
+            return False
+        try:
+            return sys.getwindowsversion().build >= 22000
+        except AttributeError:
+            return False
+
+    def _apply_win11_rounded_corners(self, is_maximized: bool) -> bool:
+        """Apply native Windows 11 DWM rounded corners (8px) and matching border color."""
+        if not self._is_windows_11():
+            return False
+        if not self.isVisible() and not self.testAttribute(Qt.WA_WState_Created):
+            return False
+        try:
+            hwnd = int(self.winId())
+            if not hwnd:
+                return False
+            dwmapi = ctypes.windll.dwmapi
+            # DWMWA_WINDOW_CORNER_PREFERENCE = 33; DWMWCP_DONOTROUND = 1, DWMWCP_ROUND = 2
+            pref = ctypes.c_int(1 if is_maximized else 2)
+            hr = dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(hwnd),
+                ctypes.c_uint(33),
+                ctypes.byref(pref),
+                ctypes.sizeof(pref),
+            )
+            if hr != 0:
+                return False
+            # DWMWA_BORDER_COLOR = 34; #222638 in Win32 COLORREF (0x00BBGGRR) = 0x00382622
+            border_color = ctypes.c_uint(0xFFFFFFFE if is_maximized else 0x00382622)
+            dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(hwnd),
+                ctypes.c_uint(34),
+                ctypes.byref(border_color),
+                ctypes.sizeof(border_color),
+            )
+            return True
+        except Exception:
+            return False
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if hasattr(self, "btn_win_max"):
+            self._sync_window_chrome_state()
+
     def _sync_window_chrome_state(self) -> None:
         is_max = self._is_effectively_maximized()
         s = self._shell_scale if self._shell_scale > 0 else 1.0
@@ -694,7 +746,9 @@ class MainWindow(QMainWindow):
             )
         )
         self.btn_win_max.setToolTip("Restore Down" if is_max else "Maximize")
-        border_css = "none" if is_max else "1px solid #222638"
+        self._win11_dwm_rounded = self._apply_win11_rounded_corners(is_max)
+        # On Win11 with active DWM rounded border, omit inner square border so corners stay crisp
+        border_css = "none" if (is_max or self._win11_dwm_rounded) else "1px solid #222638"
         self._window_frame.setStyleSheet(
             f"QFrame#WindowRootFrame {{ background-color: #0e1015; border: {border_css}; }}"
         )

@@ -462,12 +462,6 @@ class DashboardPage(QWidget):
         self.qa_title = QLabel("Quick Access")
         qa_hdr.addWidget(self.qa_title)
         qa_hdr.addStretch()
-
-        self.btn_see_all = QPushButton("See all  →")
-        self.btn_see_all.setObjectName("LinkButton")
-        self.btn_see_all.setCursor(Qt.PointingHandCursor)
-        self.btn_see_all.clicked.connect(lambda: self.on_navigate(1))
-        qa_hdr.addWidget(self.btn_see_all)
         self._qa_lay.addLayout(qa_hdr)
 
         self._tiles_row = QHBoxLayout()
@@ -637,7 +631,6 @@ class DashboardPage(QWidget):
         self._tiles_row.setSpacing(round(16 * s))
         self.qa_icon.setPixmap(render_svg_pixmap("chart", size=round(19 * s), color="#c5c0ff"))
         self.qa_title.setStyleSheet(f"font-size: {card_title_px}px; font-weight: 700; color: #f0f2fa;")
-        self.btn_see_all.setStyleSheet(f"QPushButton#LinkButton {{ font-size: {link_px}px; }}")
 
         for tile in self._quick_tiles:
             tile.apply_scale(s)
