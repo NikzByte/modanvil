@@ -48,7 +48,7 @@
 
 <p>
   <strong>Requirements:</strong> Windows 10 or Windows 11 (64-bit) and Minecraft Java Edition.
-  No Python installation is required when using the prebuilt Windows installer or portable executable.
+  No Python installation is required when using the Windows installer.
 </p>
 
 <h3>Option 1: Windows Installer (Recommended)</h3>
@@ -70,25 +70,11 @@
 
 <p>
   <strong>Uninstalling:</strong> Open <strong>Windows Settings &rarr; Apps &rarr; Installed apps</strong>, select <strong>ModAnvil</strong>, and click <strong>Uninstall</strong>. Your Minecraft worlds and mods will not be deleted.
-</p>
-
-<h3>Option 2: Portable Executable (No Install Required)</h3>
-
-<ol>
-  <li>
-    Download <strong>ModAnvil.exe</strong> from the
-    <a href="https://github.com/NikzByte/modanvil/releases/latest">GitHub Releases</a> page
-    (<a href="https://github.com/NikzByte/modanvil/releases/download/v0.1.0/ModAnvil.exe">direct download</a>).
-  </li>
-  <li>Move <code>ModAnvil.exe</code> to any folder you prefer and double-click it to launch.</li>
-  <li>Review and accept the <strong>Terms &amp; Conditions</strong> once on first launch.</li>
-</ol>
-
-<p>
+  <br>
   <em>Tip: You can review the Terms &amp; Conditions anytime inside the app under <strong>Settings &rarr; Preferences &rarr; View Terms &amp; Conditions</strong>.</em>
 </p>
 
-<h3>Option 3: Run from Source (Developers)</h3>
+<h3>Option 2: Run from Source (Developers)</h3>
 
 <p>Requires Python 3.12+ and Git.</p>
 
