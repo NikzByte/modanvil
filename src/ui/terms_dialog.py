@@ -98,14 +98,14 @@ class TermsDialog(FramelessDialog):
             btn_row.setSpacing(10)
             btn_row.addStretch(1)
 
-            self.btn_decline = QPushButton("Decline & Exit")
+            self.btn_decline = QPushButton("Decline && Exit")
             self.btn_decline.setCursor(Qt.PointingHandCursor)
             self.btn_decline.setFixedHeight(36)
             self.btn_decline.setMinimumWidth(124)
             self.btn_decline.clicked.connect(self.reject)
             btn_row.addWidget(self.btn_decline)
 
-            self.btn_accept = QPushButton("Accept & Continue")
+            self.btn_accept = QPushButton("Accept && Continue")
             self.btn_accept.setObjectName("PrimaryButton")
             self.btn_accept.setCursor(Qt.PointingHandCursor)
             self.btn_accept.setFixedHeight(36)

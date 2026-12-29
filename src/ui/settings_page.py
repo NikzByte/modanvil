@@ -295,7 +295,50 @@ class SettingsPage(QWidget):
         cols.addWidget(st_card, 1)
         outer.addLayout(cols)
 
-        # Legal & Terms card
+        # Dedicated ModAnvil App Updates card
+        app_upd_card = QFrame()
+        app_upd_card.setObjectName("AppUpdatesCard")
+        app_upd_card.setStyleSheet(
+            "QFrame#AppUpdatesCard { background-color: #151722; border: 1px solid #24283a; border-radius: 14px; }"
+        )
+        apply_neumorphic_shadow(app_upd_card, blur=8, offset_x=1, offset_y=2, alpha=50)
+        app_upd_lay = QHBoxLayout(app_upd_card)
+        app_upd_lay.setContentsMargins(16, 12, 16, 12)
+        app_upd_lay.setSpacing(12)
+
+        app_upd_col = QVBoxLayout()
+        app_upd_col.setSpacing(2)
+        app_upd_hdr_row = QHBoxLayout()
+        app_upd_hdr_row.setSpacing(8)
+        app_upd_hdr = QLabel("ModAnvil App Updates")
+        app_upd_hdr.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #f3f5fc;")
+        app_upd_hdr_row.addWidget(app_upd_hdr)
+        app_ver_pill = QLabel(f"v{APP_VERSION}")
+        app_ver_pill.setStyleSheet(
+            "background-color: #211f3d; color: #d6d2ff; border: 1px solid #393469; "
+            "border-radius: 8px; padding: 2px 9px; font-size: 11px; font-weight: 600;"
+        )
+        app_upd_hdr_row.addWidget(app_ver_pill)
+        app_upd_hdr_row.addStretch()
+        app_upd_col.addLayout(app_upd_hdr_row)
+
+        app_upd_desc = QLabel(
+            "Automatically checks GitHub Releases for new desktop versions and applies SHA-256 verified upgrades."
+        )
+        app_upd_desc.setWordWrap(True)
+        app_upd_desc.setStyleSheet("font-size: 12px; color: #8c93a8;")
+        app_upd_col.addWidget(app_upd_desc)
+        app_upd_lay.addLayout(app_upd_col, 1)
+
+        self.btn_check_app_update = QPushButton("  Check for App Updates")
+        self.btn_check_app_update.setIcon(make_icon("updates", size=14, color="#cfd5e6"))
+        self.btn_check_app_update.setCursor(Qt.PointingHandCursor)
+        self.btn_check_app_update.setFixedHeight(34)
+        self.btn_check_app_update.clicked.connect(self._check_app_updates_manual)
+        app_upd_lay.addWidget(self.btn_check_app_update, 0, Qt.AlignVCenter)
+        outer.addWidget(app_upd_card)
+
+        # Dedicated Legal & Terms card
         legal_card = QFrame()
         legal_card.setObjectName("LegalCard")
         legal_card.setStyleSheet(
@@ -320,21 +363,14 @@ class SettingsPage(QWidget):
         legal_text_col.addLayout(legal_hdr_row)
 
         legal_desc = QLabel(
-            f"ModAnvil v{APP_VERSION} · Unofficial Minecraft mod manager (not affiliated with Mojang or Microsoft)."
+            "Unofficial Minecraft mod manager (not affiliated with Mojang AB or Microsoft Corporation)."
         )
         legal_desc.setWordWrap(True)
         legal_desc.setStyleSheet("font-size: 12px; color: #8c93a8;")
         legal_text_col.addWidget(legal_desc)
         legal_lay.addLayout(legal_text_col, 1)
 
-        self.btn_check_app_update = QPushButton("  Check for App Updates")
-        self.btn_check_app_update.setIcon(make_icon("updates", size=14, color="#cfd5e6"))
-        self.btn_check_app_update.setCursor(Qt.PointingHandCursor)
-        self.btn_check_app_update.setFixedHeight(34)
-        self.btn_check_app_update.clicked.connect(self._check_app_updates_manual)
-        legal_lay.addWidget(self.btn_check_app_update, 0, Qt.AlignVCenter)
-
-        self.btn_view_terms = QPushButton("  View Terms & Conditions")
+        self.btn_view_terms = QPushButton("  View Terms && Conditions")
         self.btn_view_terms.setIcon(make_icon("shield", size=14, color="#cfd5e6"))
         self.btn_view_terms.setCursor(Qt.PointingHandCursor)
         self.btn_view_terms.setFixedHeight(34)

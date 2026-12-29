@@ -200,3 +200,62 @@ def test_silent_update_check_does_not_leak_active_workers_or_stick_toast(
     assert win._toast._hiding is True or not win._toast.isVisible()
     win.close()
 
+
+def test_app_update_dialog_full_download_and_launch_flow(tmp_path: Path, monkeypatch) -> None:
+    import time
+
+    from PySide6.QtCore import QThreadPool
+
+    app = _get_qapp()
+    fake_installer = b"MZ" + (b"modanvil-setup-payload" * 400)
+    sha = hashlib.sha256(fake_installer).hexdigest()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=fake_installer,
+            headers={"Content-Length": str(len(fake_installer))},
+        )
+
+    updater = AppUpdater(
+        current_version="0.1.3",
+        staging_dir=tmp_path,
+        client_factory=lambda: httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    launched: list[Path] = []
+    quit_called: list[bool] = []
+    monkeypatch.setattr(updater, "launch_installer", lambda p: launched.append(p))
+    monkeypatch.setattr(app, "quit", lambda: quit_called.append(True))
+
+    info = AppUpdateInfo(
+        current_version="0.1.3",
+        latest_version="0.1.4",
+        tag_name="v0.1.4",
+        release_name="ModAnvil v0.1.4",
+        release_notes="- Separated App Updates card",
+        release_url="https://github.com/NikzByte/modanvil/releases/tag/v0.1.4",
+        asset_name="ModAnvil-Setup-0.1.4.exe",
+        download_url="https://github.com/NikzByte/modanvil/releases/download/v0.1.4/ModAnvil-Setup-0.1.4.exe",
+        asset_size=len(fake_installer),
+        expected_sha256=sha,
+        is_update_available=True,
+    )
+
+    dlg = AppUpdateDialog(info, updater)
+    dlg._start_download()
+
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        QThreadPool.globalInstance().waitForDone(50)
+        app.processEvents()
+        if launched:
+            break
+
+    assert len(launched) == 1
+    assert launched[0].is_file()
+    assert launched[0].name == "ModAnvil-Setup-0.1.4.exe"
+    assert launched[0].read_bytes() == fake_installer
+    assert quit_called == [True]
+    dlg.close()
+
+
