@@ -16,6 +16,7 @@ a = Analysis(
         (str(project_root / "resources" / "sidebar_bg.png"), "resources"),
         (str(project_root / "resources" / "modanvil_logo.png"), "resources"),
         (str(project_root / "resources" / "modanvil.ico"), "resources"),
+        (str(project_root / "resources" / "TERMS.txt"), "resources"),
     ],
     hiddenimports=[
         "PySide6.QtSvg",

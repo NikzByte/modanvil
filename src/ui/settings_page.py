@@ -28,9 +28,17 @@ from PySide6.QtWidgets import (
 )
 
 from core.app_context import AppContext
+from core.legal import (
+    TERMS_ACCEPTED_AT_KEY,
+    TERMS_ACCEPTED_SOURCE_KEY,
+    TERMS_VERSION,
+    has_accepted_terms,
+)
+from core.paths import APP_VERSION
 from database.models import BackupRecord, MinecraftInstance, ModLoader
 from ui.dialogs import FramelessDialog, ModAnvilMessageBox as QMessageBox
 from ui.icons import make_icon
+from ui.terms_dialog import TermsDialog
 from ui.theme import apply_neumorphic_shadow
 from ui.widgets import (
     CARD_GAP,
@@ -284,6 +292,46 @@ class SettingsPage(QWidget):
         cols.addWidget(st_card, 1)
         outer.addLayout(cols)
 
+        # Legal & Terms card
+        legal_card = QFrame()
+        legal_card.setObjectName("LegalCard")
+        legal_card.setStyleSheet(
+            "QFrame#LegalCard { background-color: #151722; border: 1px solid #24283a; border-radius: 14px; }"
+        )
+        apply_neumorphic_shadow(legal_card, blur=8, offset_x=1, offset_y=2, alpha=50)
+        legal_lay = QHBoxLayout(legal_card)
+        legal_lay.setContentsMargins(16, 12, 16, 12)
+        legal_lay.setSpacing(12)
+
+        legal_text_col = QVBoxLayout()
+        legal_text_col.setSpacing(2)
+        legal_hdr_row = QHBoxLayout()
+        legal_hdr_row.setSpacing(8)
+        legal_hdr = QLabel("Terms & Conditions")
+        legal_hdr.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #f3f5fc;")
+        legal_hdr_row.addWidget(legal_hdr)
+        self.terms_status_label = QLabel(f"● Accepted (v{TERMS_VERSION})")
+        self.terms_status_label.setObjectName("HealthyPill")
+        legal_hdr_row.addWidget(self.terms_status_label)
+        legal_hdr_row.addStretch()
+        legal_text_col.addLayout(legal_hdr_row)
+
+        legal_desc = QLabel(
+            f"ModAnvil v{APP_VERSION} · Unofficial Minecraft mod manager (not affiliated with Mojang or Microsoft)."
+        )
+        legal_desc.setWordWrap(True)
+        legal_desc.setStyleSheet("font-size: 12px; color: #8c93a8;")
+        legal_text_col.addWidget(legal_desc)
+        legal_lay.addLayout(legal_text_col, 1)
+
+        self.btn_view_terms = QPushButton("  View Terms & Conditions")
+        self.btn_view_terms.setIcon(make_icon("shield", size=14, color="#cfd5e6"))
+        self.btn_view_terms.setCursor(Qt.PointingHandCursor)
+        self.btn_view_terms.setFixedHeight(34)
+        self.btn_view_terms.clicked.connect(self._open_terms_dialog)
+        legal_lay.addWidget(self.btn_view_terms, 0, Qt.AlignVCenter)
+        outer.addWidget(legal_card)
+
         save_row = QHBoxLayout()
         self.btn_save_settings = QPushButton("Save Settings")
         self.btn_save_settings.setObjectName("PrimaryButton")
@@ -382,6 +430,15 @@ class SettingsPage(QWidget):
 
         self.backup_dir_edit.setText(str(self.context.get_backup_dir()))
         self.auto_update_check.setChecked(self.context.get_auto_check_updates())
+
+        if has_accepted_terms(self.context.db):
+            self.terms_status_label.setText(f"● Accepted (v{TERMS_VERSION})")
+            self.terms_status_label.setObjectName("HealthyPill")
+        else:
+            self.terms_status_label.setText(f"● Pending (v{TERMS_VERSION})")
+            self.terms_status_label.setObjectName("WarnPill")
+        self.terms_status_label.style().unpolish(self.terms_status_label)
+        self.terms_status_label.style().polish(self.terms_status_label)
 
         active = self.context.get_active_instance()
         self._restore_records = (
@@ -522,6 +579,17 @@ class SettingsPage(QWidget):
         chosen = QFileDialog.getExistingDirectory(self, "Select Backup Storage Directory")
         if chosen:
             self.backup_dir_edit.setText(chosen)
+
+    def _open_terms_dialog(self) -> None:
+        accepted_at = self.context.db.get_setting(TERMS_ACCEPTED_AT_KEY, "") or ""
+        accepted_source = self.context.db.get_setting(TERMS_ACCEPTED_SOURCE_KEY, "") or ""
+        dlg = TermsDialog(
+            require_acceptance=False,
+            accepted_at=accepted_at,
+            accepted_source=accepted_source,
+            parent=self,
+        )
+        dlg.exec()
 
     def _save_settings(self) -> None:
         backup_path = self.backup_dir_edit.text().strip()

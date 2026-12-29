@@ -1,0 +1,37 @@
+MODANVIL TERMS & CONDITIONS
+Version 1.0 — Effective December 2026
+
+Please read these Terms & Conditions carefully before installing or using ModAnvil ("the Software"). By installing, copying, or using ModAnvil, you agree to be bound by these terms. If you do not agree, cancel installation or close the application without using it.
+
+1. Unofficial Minecraft Utility (No Affiliation)
+ModAnvil is an independent Minecraft Java Edition mod management and troubleshooting utility. ModAnvil is NOT an official Minecraft product and is not approved by, endorsed by, or associated with Mojang AB or Microsoft Corporation. "Minecraft" is a trademark of Mojang Synergies AB.
+
+2. Local File Operations & Backups
+ModAnvil inspects mod files and log files inside the Minecraft instance directories you select and manages files within each instance's mods folder as well as ModAnvil's application data folder (%LOCALAPPDATA%\ModAnvil).
+- ModAnvil is designed not to modify your world saves, screenshots, or resource packs.
+- ModAnvil automatically creates local backups before removing, replacing, updating, or repairing mods so changes can be reversed.
+- Notwithstanding these safeguards, you are solely responsible for maintaining independent backups of important worlds, configurations, and files before modifying any Minecraft installation.
+
+3. Third-Party Mods & External Repositories
+ModAnvil connects to supported third-party mod repositories (such as Modrinth) to browse metadata, resolve dependencies, and download mod files.
+- Third-party mods are created and maintained by independent authors under their own licenses and terms.
+- ModAnvil downloads files only from supported repository URLs, verifies published file hashes when available, and parses mod metadata without executing JAR files.
+- ModAnvil does not own, control, or warrant third-party mods and is not responsible for crashes, bugs, data loss, or license compliance associated with third-party content.
+
+4. Troubleshooting, Logs & Optional AI Assistance
+- Rule-based error and crash log analysis runs locally on your computer.
+- When you use optional AI troubleshooting features, relevant diagnostic context (such as your issue description, Minecraft and mod loader versions, installed mod metadata, and relevant log excerpts) is transmitted to the configured AI service to generate troubleshooting guidance.
+- ModAnvil attempts to redact sensitive data such as local usernames, local file paths, IP addresses, and session tokens before sending diagnostic context, but you should avoid pasting passwords, tokens, or private personal information into chat or logs.
+- AI responses are advisory only and may be inaccurate. ModAnvil never automatically executes AI-generated code or shell commands; all automatic repairs are restricted to predefined, reversible actions that require your explicit confirmation.
+
+5. Acceptable Use
+You agree not to misuse the Software, abuse external mod repository or AI proxy rate limits, attempt to bypass security protections, or distribute modified copies of ModAnvil that misrepresent their origin.
+
+6. Disclaimer of Warranty
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, COMPATIBILITY, AND NON-INFRINGEMENT.
+
+7. Limitation of Liability
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE DEVELOPERS OR CONTRIBUTORS OF MODANVIL BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR EXEMPLARY DAMAGES (INCLUDING LOSS OF WORLD SAVES, DATA, OR SYSTEM AVAILABILITY) ARISING OUT OF OR IN CONNECTION WITH THE USE OR INABILITY TO USE THE SOFTWARE.
+
+8. Updates to These Terms
+These Terms & Conditions may be updated in future versions of ModAnvil. When material updates are made, ModAnvil may prompt you to review and accept the updated terms before continuing to use the Software.
