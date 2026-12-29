@@ -154,79 +154,14 @@
 
 <hr>
 
-<h2>Technology Stack</h2>
-
-<table>
-  <tr>
-    <th>Component</th>
-    <th>Technology</th>
-  </tr>
-  <tr>
-    <td>Programming Language</td>
-    <td>Python</td>
-  </tr>
-  <tr>
-    <td>Desktop Framework</td>
-    <td>PySide6</td>
-  </tr>
-  <tr>
-    <td>Database</td>
-    <td>SQLite</td>
-  </tr>
-  <tr>
-    <td>AI Integration</td>
-    <td>Gemini API</td>
-  </tr>
-  <tr>
-    <td>Mod Repository</td>
-    <td>Modrinth API</td>
-  </tr>
-  <tr>
-    <td>Metadata Parsing</td>
-    <td>JSON and TOML</td>
-  </tr>
-  <tr>
-    <td>Error Detection</td>
-    <td>Regex and Rule-Based Analysis</td>
-  </tr>
-  <tr>
-    <td>File Management</td>
-    <td>Pathlib, Shutil, Zipfile</td>
-  </tr>
-  <tr>
-    <td>Packaging</td>
-    <td>PyInstaller &amp; Inno Setup</td>
-  </tr>
-</table>
-
-<hr>
-
-<h2>How It Works</h2>
-
-<ol>
-  <li>Select a Minecraft Java Edition instance.</li>
-  <li>Scan installed mods and read their metadata.</li>
-  <li>Analyze versions, dependencies, and compatibility.</li>
-  <li>Describe a bug or provide a crash report.</li>
-  <li>Review detected issues and suspected causes.</li>
-  <li>Choose guided troubleshooting or automatic repair.</li>
-  <li>Preview and confirm proposed changes.</li>
-  <li>Rescan the instance to verify the results.</li>
-</ol>
-
-<hr>
-
 <h2>Privacy and Safety</h2>
 
 <ul>
   <li>Users remain in control of their Minecraft files.</li>
   <li>Repairs require user confirmation.</li>
   <li>Backups protect files before modifications.</li>
-  <li>AI integration is optional.</li>
-  <li>Users can configure their own Gemini API key.</li>
   <li>Only relevant diagnostic information is sent to AI services.</li>
   <li>Mod files are inspected without executing them.</li>
-  <li>AI-generated commands are not automatically executed.</li>
 </ul>
 
 <hr>
@@ -234,12 +169,14 @@
 <h2>Disclaimer</h2>
 
 <p>
-ModAnvil is an independent personal project and is not affiliated with Mojang Studios, Microsoft, Minecraft, Modrinth, or any Minecraft mod loader.
+ModAnvil is an independent personal project and is not affiliated with Mojang Studios, Microsoft, Minecraft, Modrinth, or any Minecraft mod loader. The app currently only supports Modrinth. 
+
+Please expect bugs along the way. If you have encountered bugs and issues during your experience, please don't hesitate to message and inform me. Thank you for your support!
 
 </p>
 
 <p align="center">
   <strong>ModAnvil</strong>
   <br>
-  Manage. Maintain. Repair.
+  @NikzByte
 </p>
