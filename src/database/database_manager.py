@@ -254,10 +254,36 @@ class DatabaseManager:
         now = utc_now_iso()
         with self.connection() as conn:
             existing = conn.execute(
-                "SELECT id, is_active, created_at FROM instances WHERE mods_dir = ?",
+                """
+                SELECT id, name, root_dir, mc_version, loader, loader_version,
+                       java_version, launcher_type, profile_id, is_active, created_at
+                FROM instances
+                WHERE LOWER(mods_dir) = LOWER(?)
+                """,
                 (instance.mods_dir,),
             ).fetchone()
             if existing is not None:
+                # Preserve existing non-empty metadata when a generic re-scan returns blanks
+                final_mc = instance.mc_version or str(existing["mc_version"] or "")
+                existing_loader = ModLoader.from_str(existing["loader"])
+                final_loader = (
+                    instance.loader
+                    if instance.loader != ModLoader.UNKNOWN
+                    else existing_loader
+                )
+                final_loader_ver = instance.loader_version or str(existing["loader_version"] or "")
+                final_java = instance.java_version or str(existing["java_version"] or "")
+                # Keep user's custom manual label if already registered manually
+                final_name = (
+                    str(existing["name"])
+                    if str(existing["launcher_type"]) == "manual" and instance.launcher_type != "manual"
+                    else instance.name
+                )
+                final_launcher = (
+                    "manual"
+                    if str(existing["launcher_type"]) == "manual" and instance.launcher_type == "detected"
+                    else instance.launcher_type
+                )
                 conn.execute(
                     """
                     UPDATE instances
@@ -267,19 +293,25 @@ class DatabaseManager:
                     WHERE id = ?
                     """,
                     (
-                        instance.name,
+                        final_name,
                         instance.root_dir,
-                        instance.mc_version,
-                        instance.loader.value,
-                        instance.loader_version,
-                        instance.java_version,
-                        instance.launcher_type,
-                        instance.profile_id,
+                        final_mc,
+                        final_loader.value,
+                        final_loader_ver,
+                        final_java,
+                        final_launcher,
+                        instance.profile_id or str(existing["profile_id"] or ""),
                         now,
                         int(existing["id"]),
                     ),
                 )
                 instance.id = int(existing["id"])
+                instance.name = final_name
+                instance.mc_version = final_mc
+                instance.loader = final_loader
+                instance.loader_version = final_loader_ver
+                instance.java_version = final_java
+                instance.launcher_type = final_launcher
                 instance.is_active = bool(existing["is_active"])
                 instance.created_at = str(existing["created_at"])
                 instance.updated_at = now

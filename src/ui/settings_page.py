@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThreadPool
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -40,6 +40,7 @@ from ui.dialogs import FramelessDialog, ModAnvilMessageBox as QMessageBox
 from ui.icons import make_icon
 from ui.terms_dialog import TermsDialog
 from ui.theme import apply_neumorphic_shadow
+from ui.workers import FunctionWorker
 from ui.widgets import (
     CARD_GAP,
     PAGE_MARGINS,
@@ -130,6 +131,7 @@ class SettingsPage(QWidget):
         self.on_scan_requested = on_scan_requested
         self._instances: list[MinecraftInstance] = []
         self._restore_records: list[BackupRecord] = []
+        self._detect_workers: list[FunctionWorker] = []
         self._build_ui()
         self.refresh()
 
@@ -511,14 +513,56 @@ class SettingsPage(QWidget):
             QMessageBox.critical(self, "Batch Restore Failed", str(exc))
 
     def _auto_detect(self) -> None:
-        detected = self.context.instance_manager.auto_detect_instances()
-        self.refresh()
-        self.on_instances_changed()
-        QMessageBox.information(
-            self,
-            "Instance Detection",
-            f"Detected / registered {len(detected)} Minecraft instance(s).",
-        )
+        before_count = len(self.context.instance_manager.list_instances())
+        self.btn_detect.setEnabled(False)
+        self.btn_detect.setText("  Scanning all drives...")
+
+        def _run_scan():
+            detected = self.context.instance_manager.auto_detect_instances(
+                time_budget_seconds=6.0
+            )
+            drives = list(self.context.instance_manager.last_scanned_drives)
+            return detected, drives
+
+        worker = FunctionWorker(_run_scan)
+        self._detect_workers.append(worker)
+
+        def _cleanup() -> None:
+            if worker in self._detect_workers:
+                self._detect_workers.remove(worker)
+            self.btn_detect.setEnabled(True)
+            self.btn_detect.setText("  Auto-Detect Minecraft")
+
+        def _on_done(payload) -> None:
+            detected, drives = payload
+            _cleanup()
+            self.refresh()
+            self.on_instances_changed()
+            new_count = max(0, len(detected) - before_count)
+            drives_str = ", ".join(drives) if drives else "local drives"
+            if detected:
+                extra = f" ({new_count} newly added)" if new_count > 0 else ""
+                QMessageBox.information(
+                    self,
+                    "Instance Detection",
+                    f"Scanned {drives_str}.\n\n"
+                    f"Found {len(detected)} Minecraft instance(s){extra}.",
+                )
+            else:
+                QMessageBox.information(
+                    self,
+                    "Instance Detection",
+                    f"Scanned {drives_str}, but no Minecraft installations were found automatically.\n\n"
+                    "Click 'Add Directory...' to select your Minecraft or mods folder manually.",
+                )
+
+        def _on_error(msg: str) -> None:
+            _cleanup()
+            QMessageBox.critical(self, "Instance Detection Failed", msg)
+
+        worker.signals.finished.connect(_on_done)
+        worker.signals.error.connect(_on_error)
+        QThreadPool.globalInstance().start(worker)
 
     def _add_manual_dir(self) -> None:
         chosen = QFileDialog.getExistingDirectory(self, "Select Minecraft Instance or Mods Directory")

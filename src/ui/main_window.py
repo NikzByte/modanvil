@@ -421,9 +421,9 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._apply_shell_scale(1240, 700)
 
-        # Auto-detect instances on first run if none exist yet
+        # Auto-detect instances on first run if none exist yet (bounded time budget for snappy startup)
         if not self.context.instance_manager.list_instances():
-            self.context.instance_manager.auto_detect_instances()
+            self.context.instance_manager.auto_detect_instances(time_budget_seconds=2.5)
 
         self.reload_instances(trigger_scan=auto_startup_scan)
         if auto_startup_scan and self.context.get_auto_check_updates() and self.context.get_active_instance():
