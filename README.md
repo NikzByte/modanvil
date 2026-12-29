@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/screenshots/modanvil-home.jpg" alt="ModAnvil — Minecraft Mod Manager" width="100%">
+</p>
+
 <h1 align="center">ModAnvil</h1>
 
 <p align="center">
