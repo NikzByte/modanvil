@@ -51,7 +51,7 @@
   No Python installation is required when using the Windows installer.
 </p>
 
-<h3>Option 1: Windows Installer (Recommended)</h3>
+<h3>Windows Installer</h3>
 
 <ol>
   <li>
@@ -75,40 +75,6 @@
   <br>
   <em>Tip: You can review the Terms &amp; Conditions anytime inside the app under <strong>Settings &rarr; Preferences &rarr; View Terms &amp; Conditions</strong>.</em>
 </p>
-
-<h3>Option 2: Run from Source (Developers)</h3>
-
-<p>Requires Python 3.12+ and Git.</p>
-
-```powershell
-# 1. Clone the repository
-git clone https://github.com/NikzByte/modanvil.git
-cd modanvil
-
-# 2. Create and activate a virtual environment
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Launch ModAnvil
-python main.py
-```
-
-<h4>Optional: Run Tests &amp; Build Executables</h4>
-
-```powershell
-# Run automated test suite
-pytest
-
-# Build standalone portable EXE -> dist\ModAnvil.exe
-pip install pyinstaller
-pyinstaller --clean --noconfirm modanvil.spec
-
-# Build Windows Setup Installer -> dist\ModAnvil-Setup-0.1.2.exe (requires Inno Setup 6)
-& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\modanvil.iss
-```
 
 <hr>
 
