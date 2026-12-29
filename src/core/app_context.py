@@ -15,6 +15,7 @@ from ai.proxy_provider import (
     CompositeAIProvider,
     ProxyAIProvider,
 )
+from core.app_updater import AppUpdater
 from core.backup_manager import BackupManager
 from core.cleanup_manager import CleanupManager
 from core.dependency_resolver import DependencyResolver
@@ -61,6 +62,7 @@ class AppContext:
         load_dotenv()
         configure_logging()
         self.db = DatabaseManager(db_path or get_default_db_path())
+        self.app_updater = AppUpdater()
         self.instance_manager = InstanceManager(self.db)
         self.mod_scanner = ModScanner(self.db)
         self.backup_manager = BackupManager(self.db, backup_root=backup_dir)

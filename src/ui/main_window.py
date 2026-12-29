@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
 from core.app_context import AppContext
 from core.paths import APP_NAME, APP_VERSION, get_resource_path
 from database.models import MinecraftInstance, ScanResult
+from ui.app_update_dialog import AppUpdateDialog
 from ui.cleanup_page import CleanupPage
 from ui.dashboard_page import DashboardPage
 from ui.dialogs import ModAnvilMessageBox as QMessageBox
@@ -428,6 +429,27 @@ class MainWindow(QMainWindow):
         self.reload_instances(trigger_scan=auto_startup_scan)
         if auto_startup_scan and self.context.get_auto_check_updates() and self.context.get_active_instance():
             self.updates_page.trigger_update_check()
+        if auto_startup_scan:
+            QTimer.singleShot(2500, self._check_app_update_silently)
+
+    def _check_app_update_silently(self) -> None:
+        """Silently check GitHub Releases for a newer ModAnvil desktop version."""
+        worker = FunctionWorker(self.context.app_updater.check_for_update)
+        self._active_workers.append(worker)
+
+        def _cleanup() -> None:
+            if worker in self._active_workers:
+                self._active_workers.remove(worker)
+
+        def _on_done(info) -> None:
+            _cleanup()
+            if info is not None and info.is_update_available and self.isVisible():
+                dlg = AppUpdateDialog(info, self.context.app_updater, parent=self)
+                dlg.exec()
+
+        worker.signals.finished.connect(_on_done)
+        worker.signals.error.connect(lambda _msg: _cleanup())
+        self.thread_pool.start(worker)
 
     def _build_ui(self) -> None:
         self._window_frame = QFrame()

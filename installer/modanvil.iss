@@ -2,7 +2,7 @@
 ; Compile with: ISCC.exe installer\modanvil.iss (after building dist\ModAnvil.exe via PyInstaller)
 
 #define MyAppName "ModAnvil"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.1.1"
 #define MyAppPublisher "NikzByte"
 #define MyAppURL "https://github.com/NikzByte/modanvil"
 #define MyAppExeName "ModAnvil.exe"

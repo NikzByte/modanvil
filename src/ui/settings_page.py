@@ -36,6 +36,7 @@ from core.legal import (
 )
 from core.paths import APP_VERSION
 from database.models import BackupRecord, MinecraftInstance, ModLoader
+from ui.app_update_dialog import AppUpdateDialog
 from ui.dialogs import FramelessDialog, ModAnvilMessageBox as QMessageBox
 from ui.icons import make_icon
 from ui.terms_dialog import TermsDialog
@@ -325,6 +326,13 @@ class SettingsPage(QWidget):
         legal_desc.setStyleSheet("font-size: 12px; color: #8c93a8;")
         legal_text_col.addWidget(legal_desc)
         legal_lay.addLayout(legal_text_col, 1)
+
+        self.btn_check_app_update = QPushButton("  Check for App Updates")
+        self.btn_check_app_update.setIcon(make_icon("updates", size=14, color="#cfd5e6"))
+        self.btn_check_app_update.setCursor(Qt.PointingHandCursor)
+        self.btn_check_app_update.setFixedHeight(34)
+        self.btn_check_app_update.clicked.connect(self._check_app_updates_manual)
+        legal_lay.addWidget(self.btn_check_app_update, 0, Qt.AlignVCenter)
 
         self.btn_view_terms = QPushButton("  View Terms & Conditions")
         self.btn_view_terms.setIcon(make_icon("shield", size=14, color="#cfd5e6"))
@@ -623,6 +631,41 @@ class SettingsPage(QWidget):
         chosen = QFileDialog.getExistingDirectory(self, "Select Backup Storage Directory")
         if chosen:
             self.backup_dir_edit.setText(chosen)
+
+    def _check_app_updates_manual(self) -> None:
+        self.btn_check_app_update.setEnabled(False)
+        self.btn_check_app_update.setText("  Checking...")
+
+        worker = FunctionWorker(
+            lambda: self.context.app_updater.check_for_update(raise_on_error=True)
+        )
+        self._detect_workers.append(worker)
+
+        def _cleanup() -> None:
+            if worker in self._detect_workers:
+                self._detect_workers.remove(worker)
+            self.btn_check_app_update.setEnabled(True)
+            self.btn_check_app_update.setText("  Check for App Updates")
+
+        def _on_done(info) -> None:
+            _cleanup()
+            if info is not None and info.is_update_available:
+                dlg = AppUpdateDialog(info, self.context.app_updater, parent=self)
+                dlg.exec()
+            else:
+                QMessageBox.information(
+                    self,
+                    "ModAnvil Up to Date",
+                    f"You are already running the latest version of ModAnvil (v{APP_VERSION}).",
+                )
+
+        def _on_error(msg: str) -> None:
+            _cleanup()
+            QMessageBox.warning(self, "App Update Check Failed", msg)
+
+        worker.signals.finished.connect(_on_done)
+        worker.signals.error.connect(_on_error)
+        QThreadPool.globalInstance().start(worker)
 
     def _open_terms_dialog(self) -> None:
         accepted_at = self.context.db.get_setting(TERMS_ACCEPTED_AT_KEY, "") or ""

@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white">
   <img src="https://img.shields.io/badge/Minecraft-Java_Edition-62B47A?style=for-the-badge">
   <a href="https://github.com/NikzByte/modanvil/releases/latest">
-    <img src="https://img.shields.io/badge/Download-v0.1.0-7C6FF6?style=for-the-badge&logo=github&logoColor=white">
+    <img src="https://img.shields.io/badge/Download-v0.1.1-7C6FF6?style=for-the-badge&logo=github&logoColor=white">
   </a>
 </p>
 
@@ -55,12 +55,12 @@
 
 <ol>
   <li>
-    Download <strong>ModAnvil-Setup-0.1.0.exe</strong> from the
+    Download <strong>ModAnvil-Setup-0.1.1.exe</strong> from the
     <a href="https://github.com/NikzByte/modanvil/releases/latest">GitHub Releases</a> page
-    (<a href="https://github.com/NikzByte/modanvil/releases/download/v0.1.0/ModAnvil-Setup-0.1.0.exe">direct download</a>).
+    (<a href="https://github.com/NikzByte/modanvil/releases/download/v0.1.1/ModAnvil-Setup-0.1.1.exe">direct download</a>).
   </li>
   <li>
-    Double-click <code>ModAnvil-Setup-0.1.0.exe</code> to start setup.
+    Double-click <code>ModAnvil-Setup-0.1.1.exe</code> to start setup.
     <br>
     <em>Note: Because the app is not code-signed yet, Windows SmartScreen may show a warning — click <strong>More info</strong> &rarr; <strong>Run anyway</strong>.</em>
   </li>
@@ -69,6 +69,8 @@
 </ol>
 
 <p>
+  <strong>Updating:</strong> ModAnvil automatically checks GitHub Releases for new versions on startup (or manually via <strong>Settings &rarr; Preferences &rarr; Check for App Updates</strong>) and offers a one-click verified installer upgrade that keeps all your settings, instances, and backups intact.
+  <br>
   <strong>Uninstalling:</strong> Open <strong>Windows Settings &rarr; Apps &rarr; Installed apps</strong>, select <strong>ModAnvil</strong>, and click <strong>Uninstall</strong>. Your Minecraft worlds and mods will not be deleted.
   <br>
   <em>Tip: You can review the Terms &amp; Conditions anytime inside the app under <strong>Settings &rarr; Preferences &rarr; View Terms &amp; Conditions</strong>.</em>
@@ -104,7 +106,7 @@ pytest
 pip install pyinstaller
 pyinstaller --clean --noconfirm modanvil.spec
 
-# Build Windows Setup Installer -> dist\ModAnvil-Setup-0.1.0.exe (requires Inno Setup 6)
+# Build Windows Setup Installer -> dist\ModAnvil-Setup-0.1.1.exe (requires Inno Setup 6)
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\modanvil.iss
 ```
 
