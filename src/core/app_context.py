@@ -26,6 +26,7 @@ from core.mod_manager import ModManager
 from core.mod_scanner import ModScanner
 from core.paths import get_default_backup_dir, get_default_db_path, get_log_dir
 from core.repair_manager import RepairManager
+from core.resource_pack_manager import ResourcePackManager
 from core.update_manager import UpdateManager
 from database.database_manager import DatabaseManager
 from database.models import MinecraftInstance, ScanResult
@@ -107,6 +108,11 @@ class AppContext:
         )
         self.cleanup_manager = CleanupManager(
             self.db, self.backup_manager, self.mod_manager, self.mod_scanner
+        )
+        self.resource_pack_manager = ResourcePackManager(
+            self.db,
+            self.backup_manager,
+            self.mod_repository,
         )
         self.current_scan: Optional[ScanResult] = None
 

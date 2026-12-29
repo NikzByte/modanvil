@@ -54,6 +54,7 @@ from ui.dashboard_page import DashboardPage
 from ui.dialogs import ModAnvilMessageBox as QMessageBox
 from ui.icons import make_icon, render_svg_pixmap
 from ui.mod_manager_page import ModManagerPage
+from ui.resource_packs_page import ResourcePacksPage
 from ui.scan_dialog import ScanPopupDialog
 from ui.settings_page import SettingsPage
 from ui.theme import apply_neumorphic_shadow
@@ -356,15 +357,16 @@ class _SidebarFrame(QFrame):
 
 
 class MainWindow(QMainWindow):
-    """ModAnvil main shell with branded top bar, icon sidebar, bottom instance switcher, and 6 pages."""
+    """ModAnvil main shell with branded top bar, icon sidebar, bottom instance switcher, and 7 pages."""
 
-    NAV_ITEMS: list[tuple[str, str]] = [
-        ("Home", "home"),
-        ("Mod Manager", "cube"),
-        ("Troubleshoot", "wrench"),
-        ("Updates", "updates"),
-        ("Cleanup", "cleanup"),
-        ("Settings", "settings"),
+    NAV_ITEMS: list[tuple[str, str, int]] = [
+        ("Home", "home", 0),
+        ("Mod Manager", "cube", 1),
+        ("Resource Manager", "palette", 6),
+        ("Troubleshoot", "wrench", 2),
+        ("Updates", "updates", 3),
+        ("Cleanup", "cleanup", 4),
+        ("Settings", "settings", 5),
     ]
 
     def __init__(self, context: AppContext, auto_startup_scan: bool = True) -> None:
@@ -372,6 +374,7 @@ class MainWindow(QMainWindow):
         self.context = context
         self.thread_pool = QThreadPool.globalInstance()
         self._active_workers: list[FunctionWorker] = []
+        self._silent_workers: list[FunctionWorker] = []
         self._instances: list[MinecraftInstance] = []
         self._nav_buttons: list[QPushButton] = []
         self._shell_scale: float = -1.0
@@ -440,20 +443,19 @@ class MainWindow(QMainWindow):
     def _check_app_update_silently(self) -> None:
         """Silently check GitHub Releases for a newer ModAnvil desktop version."""
         worker = FunctionWorker(self.context.app_updater.check_for_update)
-        self._active_workers.append(worker)
+        self._silent_workers.append(worker)
 
         def _cleanup() -> None:
-            if worker in self._active_workers:
-                self._active_workers.remove(worker)
+            if worker in self._silent_workers:
+                self._silent_workers.remove(worker)
 
-        def _on_done(info) -> None:
-            _cleanup()
+        def _on_result(info) -> None:
             if info is not None and info.is_update_available and self.isVisible():
                 dlg = AppUpdateDialog(info, self.context.app_updater, parent=self)
                 dlg.exec()
 
-        worker.signals.finished.connect(_on_done)
-        worker.signals.error.connect(lambda _msg: _cleanup())
+        worker.signals.result.connect(_on_result)
+        worker.signals.finished.connect(_cleanup)
         self.thread_pool.start(worker)
 
     def _build_ui(self) -> None:
@@ -547,13 +549,13 @@ class MainWindow(QMainWindow):
         self._side_lay.setContentsMargins(14, 16, 12, 14)
         self._side_lay.setSpacing(6)
 
-        for idx, (label, icon_key) in enumerate(self.NAV_ITEMS):
+        for label, icon_key, page_idx in self.NAV_ITEMS:
             btn = QPushButton(f"  {label}")
             btn.setObjectName("NavButton")
             btn.setIcon(make_icon(icon_key, size=18, color="#8f96aa"))
             btn.setIconSize(QSize(18, 18))
             btn.setCursor(Qt.PointingHandCursor)
-            btn.clicked.connect(lambda _chk=False, i=idx: self.navigate_to(i))
+            btn.clicked.connect(lambda _chk=False, i=page_idx: self.navigate_to(i))
             self._side_lay.addWidget(btn)
             self._nav_buttons.append(btn)
 
@@ -630,6 +632,11 @@ class MainWindow(QMainWindow):
             on_instances_changed=lambda: self.reload_instances(trigger_scan=True),
             on_scan_requested=self.trigger_mod_scan,
         )
+        self.resource_packs_page = ResourcePacksPage(
+            self.context,
+            run_background=self.run_background,
+        )
+        self.updates_page.on_packs_updated = self.resource_packs_page.rescan_packs
 
         for page in (
             self.dashboard_page,
@@ -638,6 +645,7 @@ class MainWindow(QMainWindow):
             self.updates_page,
             self.cleanup_page,
             self.settings_page,
+            self.resource_packs_page,
         ):
             self.stack.addWidget(page)
 
@@ -853,8 +861,8 @@ class MainWindow(QMainWindow):
         nav_py = round(10 * s)
         nav_px = round(14 * s)
         for idx, btn in enumerate(self._nav_buttons):
-            is_active = idx == self._active_page_idx
-            icon_key = self.NAV_ITEMS[idx][1]
+            _label, icon_key, page_idx = self.NAV_ITEMS[idx]
+            is_active = page_idx == self._active_page_idx
             btn.setIcon(make_icon(icon_key, size=ic_sz, color="#ffffff" if is_active else "#8f96aa"))
             btn.setIconSize(QSize(ic_sz, ic_sz))
             btn.setStyleSheet(
@@ -912,14 +920,18 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentIndex(page_index)
             s = self._shell_scale if self._shell_scale > 0 else 1.0
             ic_sz = round(18 * s)
+            active_btn: Optional[QPushButton] = None
             for idx, btn in enumerate(self._nav_buttons):
-                is_active = idx == page_index
+                _label, icon_key, target_idx = self.NAV_ITEMS[idx]
+                is_active = target_idx == page_index
+                if is_active:
+                    active_btn = btn
                 btn.setProperty("active", "true" if is_active else "false")
-                icon_key = self.NAV_ITEMS[idx][1]
                 btn.setIcon(make_icon(icon_key, size=ic_sz, color="#ffffff" if is_active else "#8f96aa"))
                 btn.style().unpolish(btn)
                 btn.style().polish(btn)
-            self.sidebar.set_active_button(self._nav_buttons[page_index], animate=changed)
+            if active_btn is not None:
+                self.sidebar.set_active_button(active_btn, animate=changed)
             if changed and self.isVisible():
                 self._animate_page_fade(self.stack.widget(page_index))
 
@@ -950,10 +962,12 @@ class MainWindow(QMainWindow):
         if trigger_scan and active is not None:
             self.trigger_mod_scan()
             self.mod_manager_page.preload_browse_catalog(active)
+            self.resource_packs_page.preload_browse_catalog(active)
         else:
             self._refresh_all_pages(active, self.context.current_scan)
             if trigger_scan:
                 self.mod_manager_page.preload_browse_catalog(None)
+                self.resource_packs_page.preload_browse_catalog(None)
 
     def _on_instance_combo_changed(self, idx: int) -> None:
         inst_id = self.instance_combo.itemData(idx)
@@ -962,8 +976,10 @@ class MainWindow(QMainWindow):
         inst = self.context.instance_manager.switch_instance(int(inst_id))
         self.context.current_scan = None
         self.settings_page.refresh()
+        self.mod_manager_page.refresh_curseforge_status()
         self.trigger_mod_scan()
         self.mod_manager_page.preload_browse_catalog(inst, reset_mc=True)
+        self.resource_packs_page.preload_browse_catalog(inst, reset_mc=True)
 
     def run_background(
         self,
@@ -985,7 +1001,8 @@ class MainWindow(QMainWindow):
             pass_cancel=pass_cancel,
             **kwargs,
         )
-        self._active_workers.append(worker)
+        worker_pool_list = self._active_workers if show_toast else self._silent_workers
+        worker_pool_list.append(worker)
         if show_toast:
             self.progress_bar.setRange(0, 0)
             self._show_status(label, show_bar=True)
@@ -1013,12 +1030,12 @@ class MainWindow(QMainWindow):
                 QMessageBox.critical(self, "Operation Failed", msg)
 
         def _on_finished() -> None:
-            if worker in self._active_workers:
-                self._active_workers.remove(worker)
-            if not self._active_workers:
+            if worker in worker_pool_list:
+                worker_pool_list.remove(worker)
+            if show_toast and not self._active_workers:
                 self.progress_bar.setVisible(False)
                 if not self._status_hide_timer.isActive():
-                    self._status_hide_timer.start(2200)
+                    self._toast.hide_toast()
 
         worker.signals.progress.connect(_on_progress)
         worker.signals.result.connect(_on_result)
@@ -1098,10 +1115,11 @@ class MainWindow(QMainWindow):
         self.troubleshoot_page.refresh(instance, scan_result)
         self.updates_page.refresh(instance, scan_result)
         self.cleanup_page.refresh(instance, scan_result)
+        self.resource_packs_page.refresh(instance, scan_result)
         self.settings_page.refresh()
 
     def closeEvent(self, event) -> None:
-        for w in list(self._active_workers):
+        for w in list(self._active_workers) + list(self._silent_workers):
             w.cancel()
         if self.context.mod_repository is not None:
             try:

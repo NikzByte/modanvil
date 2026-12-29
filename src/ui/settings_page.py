@@ -542,8 +542,8 @@ class SettingsPage(QWidget):
             self.btn_detect.setText("  Auto-Detect Minecraft")
 
         def _on_done(payload) -> None:
-            detected, drives = payload
             _cleanup()
+            detected, drives = payload
             self.refresh()
             self.on_instances_changed()
             new_count = max(0, len(detected) - before_count)
@@ -564,12 +564,13 @@ class SettingsPage(QWidget):
                     "Click 'Add Directory...' to select your Minecraft or mods folder manually.",
                 )
 
-        def _on_error(msg: str) -> None:
+        def _on_error(msg: str, _tb: str = "") -> None:
             _cleanup()
             QMessageBox.critical(self, "Instance Detection Failed", msg)
 
-        worker.signals.finished.connect(_on_done)
+        worker.signals.result.connect(_on_done)
         worker.signals.error.connect(_on_error)
+        worker.signals.finished.connect(_cleanup)
         QThreadPool.globalInstance().start(worker)
 
     def _add_manual_dir(self) -> None:
@@ -659,12 +660,13 @@ class SettingsPage(QWidget):
                     f"You are already running the latest version of ModAnvil (v{APP_VERSION}).",
                 )
 
-        def _on_error(msg: str) -> None:
+        def _on_error(msg: str, _tb: str = "") -> None:
             _cleanup()
             QMessageBox.warning(self, "App Update Check Failed", msg)
 
-        worker.signals.finished.connect(_on_done)
+        worker.signals.result.connect(_on_done)
         worker.signals.error.connect(_on_error)
+        worker.signals.finished.connect(_cleanup)
         QThreadPool.globalInstance().start(worker)
 
     def _open_terms_dialog(self) -> None:

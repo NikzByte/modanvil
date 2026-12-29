@@ -161,3 +161,42 @@ def test_app_update_dialog_renders_release_info(tmp_path: Path) -> None:
     assert dlg.btn_download.isEnabled() is True
     assert "Added new features" in dlg.notes_view.toPlainText()
     dlg.close()
+
+
+def test_silent_update_check_does_not_leak_active_workers_or_stick_toast(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import time
+
+    from PySide6.QtCore import QThreadPool
+
+    from core.app_context import AppContext
+    from ui.main_window import MainWindow
+
+    app = _get_qapp()
+    monkeypatch.setenv("MODANVIL_DATA_DIR", str(tmp_path))
+    ctx = AppContext(db_path=tmp_path / "test.db", backup_dir=tmp_path / "backups")
+    monkeypatch.setattr(ctx.app_updater, "check_for_update", lambda **kw: None)
+
+    win = MainWindow(ctx, auto_startup_scan=False)
+    win.show()
+    app.processEvents()
+
+    # Run silent startup check + a toast-bearing background task and verify both clean up completely
+    win._check_app_update_silently()
+    results: list[int] = []
+    win.run_background("Scanning unused dependencies", lambda: 42, on_result=results.append)
+
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        QThreadPool.globalInstance().waitForDone(50)
+        app.processEvents()
+        if results and not win._active_workers and not win._silent_workers:
+            break
+
+    assert results == [42]
+    assert win._active_workers == []
+    assert win._silent_workers == []
+    assert win._toast._hiding is True or not win._toast.isVisible()
+    win.close()
+

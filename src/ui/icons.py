@@ -144,6 +144,12 @@ _SVG_PATHS: dict[str, str] = {
         '<rect x="9" y="9" width="10" height="11" rx="2" fill="none" stroke="{color}" stroke-width="1.8"/>'
         '<path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" fill="none" stroke="{color}" stroke-width="1.8" stroke-linecap="round"/>'
     ),
+    "palette": (
+        '<path d="M12 3a9 9 0 0 0 0 18h1.4a2.2 2.2 0 0 0 1.6-3.7 1.8 1.8 0 0 1 1.3-3.1H18a3 3 0 0 0 3-3'
+        'C21 6.5 17 3 12 3zm-4.5 9a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm2.5-3.8a1.3 1.3 0 1 1 0-2.6 '
+        '1.3 1.3 0 0 1 0 2.6zm4.2 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm2.8 3.3a1.3 1.3 0 1 1 0-2.6 '
+        '1.3 1.3 0 0 1 0 2.6z" fill="{color}"/>'
+    ),
 }
 
 

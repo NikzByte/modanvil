@@ -271,6 +271,29 @@ class ModrinthRepository(BaseModRepository):
         hits = payload.get("hits") if isinstance(payload, dict) else []
         return [self._parse_project(h) for h in hits if isinstance(h, dict)]
 
+    def search_resource_packs(
+        self,
+        query: str,
+        *,
+        mc_version: Optional[str] = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[RepoProject]:
+        """Search Modrinth resource packs (project_type:resourcepack)."""
+        facets: list[list[str]] = [["project_type:resourcepack"]]
+        if mc_version:
+            facets.append([f"versions:{mc_version}"])
+
+        params: dict[str, Any] = {
+            "query": query.strip(),
+            "facets": json.dumps(facets),
+            "limit": max(1, min(limit, 100)),
+            "offset": max(0, offset),
+        }
+        payload = self._request_json("GET", "/search", params=params)
+        hits = payload.get("hits") if isinstance(payload, dict) else []
+        return [self._parse_project(h) for h in hits if isinstance(h, dict)]
+
     def get_project(self, project_id_or_slug: str) -> RepoProject:
         data = self._request_json("GET", f"/project/{project_id_or_slug}")
         return self._parse_project(data)
