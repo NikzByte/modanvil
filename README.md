@@ -10,6 +10,9 @@
   <img src="https://img.shields.io/badge/PySide6-41CD52?style=for-the-badge&logo=qt&logoColor=white">
   <img src="https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white">
   <img src="https://img.shields.io/badge/Minecraft-Java_Edition-62B47A?style=for-the-badge">
+  <a href="https://github.com/NikzByte/modanvil/releases/latest">
+    <img src="https://img.shields.io/badge/Download-v0.1.0-7C6FF6?style=for-the-badge&logo=github&logoColor=white">
+  </a>
 </p>
 
 <br>
@@ -34,6 +37,86 @@
   identify and resolve issues without manually inspecting
   hundreds of mod files.
 </p>
+
+<hr>
+
+<h2>Installation</h2>
+
+<p>
+  <strong>Requirements:</strong> Windows 10 or Windows 11 (64-bit) and Minecraft Java Edition.
+  No Python installation is required when using the prebuilt Windows installer or portable executable.
+</p>
+
+<h3>Option 1: Windows Installer (Recommended)</h3>
+
+<ol>
+  <li>
+    Download <strong>ModAnvil-Setup-0.1.0.exe</strong> from the
+    <a href="https://github.com/NikzByte/modanvil/releases/latest">GitHub Releases</a> page
+    (<a href="https://github.com/NikzByte/modanvil/releases/download/v0.1.0/ModAnvil-Setup-0.1.0.exe">direct download</a>).
+  </li>
+  <li>
+    Double-click <code>ModAnvil-Setup-0.1.0.exe</code> to start setup.
+    <br>
+    <em>Note: Because the app is not code-signed yet, Windows SmartScreen may show a warning — click <strong>More info</strong> &rarr; <strong>Run anyway</strong>.</em>
+  </li>
+  <li>Review and accept the <strong>Terms &amp; Conditions</strong>, choose your install directory, and finish the wizard.</li>
+  <li>Launch <strong>ModAnvil</strong> from your Desktop shortcut or the Windows Start Menu.</li>
+</ol>
+
+<p>
+  <strong>Uninstalling:</strong> Open <strong>Windows Settings &rarr; Apps &rarr; Installed apps</strong>, select <strong>ModAnvil</strong>, and click <strong>Uninstall</strong>. Your Minecraft worlds and mods will not be deleted.
+</p>
+
+<h3>Option 2: Portable Executable (No Install Required)</h3>
+
+<ol>
+  <li>
+    Download <strong>ModAnvil.exe</strong> from the
+    <a href="https://github.com/NikzByte/modanvil/releases/latest">GitHub Releases</a> page
+    (<a href="https://github.com/NikzByte/modanvil/releases/download/v0.1.0/ModAnvil.exe">direct download</a>).
+  </li>
+  <li>Move <code>ModAnvil.exe</code> to any folder you prefer and double-click it to launch.</li>
+  <li>Review and accept the <strong>Terms &amp; Conditions</strong> once on first launch.</li>
+</ol>
+
+<p>
+  <em>Tip: You can review the Terms &amp; Conditions anytime inside the app under <strong>Settings &rarr; Preferences &rarr; View Terms &amp; Conditions</strong>.</em>
+</p>
+
+<h3>Option 3: Run from Source (Developers)</h3>
+
+<p>Requires Python 3.12+ and Git.</p>
+
+```powershell
+# 1. Clone the repository
+git clone https://github.com/NikzByte/modanvil.git
+cd modanvil
+
+# 2. Create and activate a virtual environment
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Launch ModAnvil
+python main.py
+```
+
+<h4>Optional: Run Tests &amp; Build Executables</h4>
+
+```powershell
+# Run automated test suite
+pytest
+
+# Build standalone portable EXE -> dist\ModAnvil.exe
+pip install pyinstaller
+pyinstaller --clean --noconfirm modanvil.spec
+
+# Build Windows Setup Installer -> dist\ModAnvil-Setup-0.1.0.exe (requires Inno Setup 6)
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\modanvil.iss
+```
 
 <hr>
 
@@ -154,7 +237,7 @@
   </tr>
   <tr>
     <td>Packaging</td>
-    <td>PyInstaller</td>
+    <td>PyInstaller &amp; Inno Setup</td>
   </tr>
 </table>
 
