@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller build specification for ModAnvil (Windows desktop executable)."""
+"""PyInstaller build specification for ModAnvil standalone Windows executable."""
 
 from pathlib import Path
 
@@ -15,16 +15,22 @@ a = Analysis(
         (str(project_root / "resources" / "grass_block.png"), "resources"),
         (str(project_root / "resources" / "sidebar_bg.png"), "resources"),
         (str(project_root / "resources" / "modanvil_logo.png"), "resources"),
+        (str(project_root / "resources" / "modanvil.ico"), "resources"),
     ],
     hiddenimports=[
+        "PySide6.QtSvg",
         "google.genai",
         "pydantic",
         "psutil",
+        "httpx",
+        "dotenv",
+        "sqlite3",
+        "tomllib",
     ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "scipy", "numpy"],
+    excludes=["tkinter", "matplotlib", "scipy", "numpy", "pytest", "uvicorn", "fastapi"],
     noarchive=False,
 )
 
@@ -33,22 +39,17 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
+    a.binaries,
+    a.datas,
     [],
-    exclude_binaries=True,
     name="ModAnvil",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
-    console=False,
-)
-
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
-    name="ModAnvil",
+    runtime_tmpdir=None,
+    console=False,
+    disable_windowed_traceback=False,
+    icon=str(project_root / "resources" / "modanvil.ico"),
 )
