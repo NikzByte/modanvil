@@ -2,16 +2,16 @@
 
 ## 1. Overview & Separation of Concerns
 
-ModAnvil follows a layered MVC/Service architecture designed so that the current functionality-first PySide6 interface (`ui/`) can be completely redesigned in a future phase without modifying backend logic, persistence, or external integrations.
+ModAnvil follows a layered MVC/Service architecture with all application source packages organized under `src/` (`src/ui/`, `src/core/`, `src/database/`, `src/repositories/`, `src/ai/`) so the PySide6 desktop interface stays decoupled from backend logic, persistence, and external integrations.
 
 ```text
 +-------------------------------------------------------------------+
-|  ui/  (Thin PySide6 Views, Dialogs, QThreadPool Workers)          |
+|  src/ui/  (PySide6 Views, Dialogs, QThreadPool Workers)           |
 +-------------------------------------------------------------------+
                                 |
                                 v  (AppContext service container)
 +-------------------------------------------------------------------+
-|  core/  (Domain Services & Orchestration)                         |
+|  src/core/  (Domain Services & Orchestration)                     |
 |  - instance_manager    - mod_scanner        - metadata_parser     |
 |  - version_resolver    - mod_manager        - backup_manager      |
 |  - dependency_resolver - update_manager     - cleanup_manager     |
@@ -20,9 +20,9 @@ ModAnvil follows a layered MVC/Service architecture designed so that the current
         |                       |                       |
         v                       v                       v
 +-----------------+   +-------------------+   +---------------------+
-| database/       |   | repositories/     |   | ai/                 |
+| src/database/   |   | src/repositories/ |   | src/ai/             |
 | SQLite (9 tbls) |   | BaseModRepository |   | BaseAIProvider      |
-| + Dataclasses   |   | -> Modrinth API   |   | -> Gemini (genai)   |
+| + Dataclasses   |   | -> Modrinth API   |   | -> Gemini / Proxy   |
 +-----------------+   +-------------------+   +---------------------+
 ```
 

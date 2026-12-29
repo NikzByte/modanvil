@@ -67,7 +67,15 @@ from database.models import (
 from ui.dialogs import FramelessDialog, ModAnvilMessageBox as QMessageBox
 from ui.icons import make_icon, render_svg_pixmap
 from ui.theme import apply_neumorphic_shadow
-from ui.widgets import CARD_GAP, PAGE_MARGINS, PAGE_SPACING, FlowLayout, build_page_header
+from ui.widgets import (
+    CARD_GAP,
+    PAGE_MARGINS,
+    PAGE_SPACING,
+    FlowLayout,
+    build_page_header,
+    set_table_pill,
+    style_modern_table,
+)
 from ui.workers import FunctionWorker
 
 
@@ -579,8 +587,8 @@ class _GuideStepCard(QFrame):
             )
 
 
-class LogsAndRepairsDialog(FramelessDialog):
-    """Clean modal dialog housing log sources, pasted logs, all repairs + rollback, and Guide Me steps."""
+class LogSourcesDialog(FramelessDialog):
+    """Dedicated frameless popup for managing attached Minecraft logs, crash reports, and pasted error text."""
 
     def __init__(
         self,
@@ -588,132 +596,333 @@ class LogsAndRepairsDialog(FramelessDialog):
         log_paths: list[Path],
         checked_paths: set[Path],
         pasted_text: str,
-        report: Optional[DiagnosticReport],
-        proposed_repairs: list[RepairAction],
-        repair_history: list[dict[str, Any]],
         on_add_external: Callable[[], list[Path]],
-        on_apply_repair: Callable[[RepairAction], None],
-        on_rollback_repair: Callable[[int], None],
         on_run_rules_only: Callable[[], None],
-        installed_mods: Optional[list[ModMetadata]] = None,
-        instance: Optional[MinecraftInstance] = None,
-        mod_repository: Any = None,
-        initial_tab: int = 0,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(
-            "Troubleshoot Logs, Repairs & Manual Guide",
+            "Log Sources & Crash Reports",
             icon_name="folder",
             parent=parent,
         )
-        self.set_dialog_min_size(760, 580)
+        self.set_dialog_min_size(640, 480)
         self._log_paths = list(log_paths)
-        self._proposed_repairs = list(proposed_repairs)
-        self._repair_history = list(repair_history)
-        self._installed_mods = list(installed_mods or [])
-        self._instance = instance
-        self._mod_repository = mod_repository
-        self._link_workers: list[FunctionWorker] = []
         self._on_add_external = on_add_external
-        self._on_apply_repair = on_apply_repair
-        self._on_rollback_repair = on_rollback_repair
         self._on_run_rules_only = on_run_rules_only
 
         lay = self.body_layout
-        self.tabs = QTabWidget()
 
-        # Tab 0: Logs & Paste
-        logs_tab = QWidget()
-        ll = QVBoxLayout(logs_tab)
-        top_btns = QHBoxLayout()
-        top_btns.addWidget(QLabel("Select Minecraft logs and crash reports to analyze:"))
-        top_btns.addStretch()
-        btn_add = QPushButton("Upload Log File...")
+        top_row = QHBoxLayout()
+        top_row.setSpacing(8)
+        lbl = QLabel("Select Minecraft logs and crash reports to analyze:")
+        lbl.setStyleSheet("font-size: 12.5px; color: #c9cfe2; font-weight: 600;")
+        top_row.addWidget(lbl, 1)
+
+        btn_add = QPushButton("  Upload Log File...")
+        btn_add.setIcon(make_icon("paperclip", size=14, color="#cfd5e6"))
+        btn_add.setCursor(Qt.PointingHandCursor)
         btn_add.clicked.connect(self._add_files)
-        btn_rules = QPushButton("Run Offline Rule Scan")
-        btn_rules.setObjectName("ChipButton")
+        top_row.addWidget(btn_add)
+
+        btn_rules = QPushButton("  Run Rule Scan")
+        btn_rules.setObjectName("PrimaryButton")
+        btn_rules.setIcon(make_icon("search", size=14, color="#11121a"))
+        btn_rules.setCursor(Qt.PointingHandCursor)
         btn_rules.clicked.connect(self._trigger_rules)
-        top_btns.addWidget(btn_add)
-        top_btns.addWidget(btn_rules)
-        ll.addLayout(top_btns)
+        top_row.addWidget(btn_rules)
+        lay.addLayout(top_row)
 
         self.logs_list = QListWidget()
-        self.logs_list.setMaximumHeight(175)
+        self.logs_list.setMaximumHeight(180)
+        self.logs_list.setStyleSheet(
+            "QListWidget { background-color: #141724; border: 1px solid #24283c; border-radius: 10px; padding: 6px; }"
+            "QListWidget::item { padding: 5px 6px; border-radius: 6px; }"
+        )
         for p in self._log_paths:
             item = QListWidgetItem(f"{p.parent.name}/{p.name}")
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked if p in checked_paths else Qt.Unchecked)
             self.logs_list.addItem(item)
-        ll.addWidget(self.logs_list)
+        if not self._log_paths:
+            empty_item = QListWidgetItem("No log files discovered yet — click 'Upload Log File...' or paste text below.")
+            empty_item.setFlags(Qt.NoItemFlags)
+            self.logs_list.addItem(empty_item)
+        lay.addWidget(self.logs_list)
 
-        ll.addWidget(QLabel("Or Paste Error / Crash Text:"))
+        paste_lbl = QLabel("Or Paste Error / Crash Report Text:")
+        paste_lbl.setStyleSheet("font-size: 12.5px; color: #c9cfe2; font-weight: 600; margin-top: 2px;")
+        lay.addWidget(paste_lbl)
+
         self.pasted_edit = QPlainTextEdit()
         self.pasted_edit.setPlainText(pasted_text)
         self.pasted_edit.setPlaceholderText("Paste Minecraft crash snippet or stack trace here...")
-        ll.addWidget(self.pasted_edit, 1)
-        self.tabs.addTab(logs_tab, "Log Sources")
+        lay.addWidget(self.pasted_edit, 1)
 
-        # Tab 1: Fix It For Me & Rollback
-        fix_tab = QWidget()
-        fl = QVBoxLayout(fix_tab)
-        fl.addWidget(QLabel("Proposed Safe Repairs:"))
+    def _add_files(self) -> None:
+        added = self._on_add_external()
+        if added and self.logs_list.count() == 1 and self.logs_list.item(0).flags() == Qt.NoItemFlags:
+            self.logs_list.clear()
+        for p in added:
+            if p not in self._log_paths:
+                self._log_paths.append(p)
+                item = QListWidgetItem(f"[Attached] {p.name}")
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Checked)
+                self.logs_list.addItem(item)
+
+    def _trigger_rules(self) -> None:
+        self.accept()
+        self._on_run_rules_only()
+
+    def get_checked_paths(self) -> set[Path]:
+        out: set[Path] = set()
+        for idx in range(self.logs_list.count()):
+            item = self.logs_list.item(idx)
+            if (item.flags() & Qt.ItemIsUserCheckable) and item.checkState() == Qt.Checked and idx < len(self._log_paths):
+                out.add(self._log_paths[idx])
+        return out
+
+    def get_pasted_text(self) -> str:
+        return self.pasted_edit.toPlainText().strip()
+
+
+class FixItDialog(FramelessDialog):
+    """Dedicated live-updating frameless popup for applying safe repairs and rolling back history."""
+
+    def __init__(
+        self,
+        *,
+        proposed_repairs: list[RepairAction],
+        repair_history: list[dict[str, Any]],
+        on_apply_repair: Callable[[RepairAction, QWidget], None],
+        on_rollback_repair: Callable[[int, QWidget], None],
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(
+            "Fix It For Me & Rollback",
+            icon_name="wrench",
+            parent=parent,
+        )
+        self.set_dialog_min_size(740, 560)
+        self._proposed_repairs: list[RepairAction] = []
+        self._repair_history: list[dict[str, Any]] = []
+        self._busy = False
+        self._on_apply_repair = on_apply_repair
+        self._on_rollback_repair = on_rollback_repair
+
+        lay = self.body_layout
+
+        # Section 1: Remaining Safe Repairs
+        rem_hdr = QHBoxLayout()
+        rem_hdr.setSpacing(8)
+        rem_lbl = QLabel("Remaining Safe Repairs")
+        rem_lbl.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #f2f4fc;")
+        rem_hdr.addWidget(rem_lbl)
+
+        self._rem_badge = QLabel("0 remaining")
+        rem_hdr.addWidget(self._rem_badge)
+        rem_hdr.addStretch(1)
+
+        self._busy_pill = QLabel("")
+        self._busy_pill.setStyleSheet(
+            "background-color: #211f3d; border: 1px solid #3c3770; color: #d6d2ff; "
+            "border-radius: 8px; padding: 3px 10px; font-size: 11.5px; font-weight: 600;"
+        )
+        self._busy_pill.setVisible(False)
+        rem_hdr.addWidget(self._busy_pill)
+        lay.addLayout(rem_hdr)
+
         self.repairs_list = QListWidget()
-        for act in self._proposed_repairs:
-            self.repairs_list.addItem(f"[{act.action_type}] {act.title}\n    {act.reason}")
-        if not self._proposed_repairs:
-            self.repairs_list.addItem("No automatic repairs proposed for the current diagnosis.")
-        fl.addWidget(self.repairs_list, 2)
+        self.repairs_list.setWordWrap(True)
+        self.repairs_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.repairs_list.setSpacing(4)
+        self.repairs_list.setStyleSheet(
+            "QListWidget { background-color: #141724; border: 1px solid #24283c; border-radius: 10px; padding: 6px; }"
+            "QListWidget::item { background-color: #181c2b; border: 1px solid #262b40; border-radius: 8px; "
+            "padding: 10px 12px; color: #e5e9f6; }"
+            "QListWidget::item:selected { background-color: #242142; border: 1px solid #7d77d9; color: #ffffff; }"
+            "QListWidget::item:hover { background-color: #1d2133; }"
+        )
+        self.repairs_list.currentRowChanged.connect(lambda _r: self._sync_button_states())
+        lay.addWidget(self.repairs_list, 5)
 
-        btn_apply = QPushButton("Preview && Apply Selected Repair")
-        btn_apply.setObjectName("PrimaryButton")
-        btn_apply.clicked.connect(self._apply_selected)
-        fl.addWidget(btn_apply)
+        self.btn_apply = QPushButton("  Preview && Apply Selected Repair")
+        self.btn_apply.setObjectName("PrimaryButton")
+        self.btn_apply.setIcon(make_icon("wrench", size=14, color="#11121a"))
+        self.btn_apply.setFixedHeight(38)
+        self.btn_apply.setCursor(Qt.PointingHandCursor)
+        self.btn_apply.clicked.connect(self._apply_selected)
+        lay.addWidget(self.btn_apply)
 
-        fl.addWidget(QLabel("Applied Repairs History (Reversible):"))
-        self.hist_table = QTableWidget(len(self._repair_history), 4)
+        # Section 2: Applied Repairs History (Reversible)
+        hist_hdr = QHBoxLayout()
+        hist_hdr.setSpacing(8)
+        hist_lbl = QLabel("Applied Repairs History (Reversible)")
+        hist_lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #dbe0f0; margin-top: 4px;")
+        hist_hdr.addWidget(hist_lbl)
+
+        self._hist_badge = QLabel("0")
+        self._hist_badge.setStyleSheet(
+            "background-color: #1b1e2d; border: 1px solid #2d3248; color: #9ea6bf; "
+            "border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
+        )
+        hist_hdr.addWidget(self._hist_badge)
+        hist_hdr.addStretch(1)
+        lay.addLayout(hist_hdr)
+
+        self.hist_table = QTableWidget(0, 4)
         self.hist_table.setHorizontalHeaderLabels(["ID", "Timestamp", "Repair", "Status"])
-        self.hist_table.setSelectionBehavior(QTableWidget.SelectRows)
+        style_modern_table(self.hist_table)
         self.hist_table.setSelectionMode(QTableWidget.SingleSelection)
-        self.hist_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.hist_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.hist_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
         self.hist_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.hist_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.hist_table.itemSelectionChanged.connect(self._sync_button_states)
+        lay.addWidget(self.hist_table, 4)
+
+        self.btn_rb = QPushButton("Rollback Selected Repair")
+        self.btn_rb.setFixedHeight(36)
+        self.btn_rb.setCursor(Qt.PointingHandCursor)
+        self.btn_rb.clicked.connect(self._rollback_selected)
+        lay.addWidget(self.btn_rb)
+
+        self.refresh_state(proposed_repairs, repair_history)
+
+    def set_busy(self, busy: bool, status_text: str = "") -> None:
+        self._busy = busy
+        self._busy_pill.setText(status_text)
+        self._busy_pill.setVisible(busy and bool(status_text))
+        self._sync_button_states()
+
+    def refresh_state(
+        self,
+        proposed_repairs: list[RepairAction],
+        repair_history: list[dict[str, Any]],
+    ) -> None:
+        """Update remaining repairs and history table live after applying or rolling back a fix."""
+        self._proposed_repairs = list(proposed_repairs)
+        self._repair_history = list(repair_history)
+
+        n = len(self._proposed_repairs)
+        if n > 0:
+            self._rem_badge.setText(f"{n} remaining")
+            self._rem_badge.setStyleSheet(
+                "background-color: #232042; border: 1px solid #3f3975; color: #d4d0ff; "
+                "border-radius: 8px; padding: 2px 9px; font-size: 11px; font-weight: 700;"
+            )
+        else:
+            self._rem_badge.setText("All Fixed")
+            self._rem_badge.setStyleSheet(
+                "background-color: #142e20; border: 1px solid #24573c; color: #7bf0a8; "
+                "border-radius: 8px; padding: 2px 9px; font-size: 11px; font-weight: 700;"
+            )
+
+        self.repairs_list.clear()
+        if self._proposed_repairs:
+            for act in self._proposed_repairs:
+                nice_type = act.action_type.replace("_", " ").title()
+                item = QListWidgetItem(f"{act.title}\n{nice_type}  ·  {act.reason}")
+                self.repairs_list.addItem(item)
+            self.repairs_list.setCurrentRow(0)
+        else:
+            done_item = QListWidgetItem("✓  No remaining automatic repairs needed — all detected issues are resolved!")
+            done_item.setFlags(Qt.NoItemFlags)
+            done_item.setForeground(QColor("#7bf0a8"))
+            self.repairs_list.addItem(done_item)
+
+        self._hist_badge.setText(str(len(self._repair_history)))
+        self.hist_table.clearContents()
+        self.hist_table.setRowCount(len(self._repair_history))
         for r, rec in enumerate(self._repair_history):
-            vals = [
-                str(rec["id"]),
-                str(rec["created_at"])[:19].replace("T", " "),
-                str(rec["title"]),
-                "Rolled Back" if rec["rolled_back"] else str(rec["status"]),
-            ]
-            for c, v in enumerate(vals):
-                self.hist_table.setItem(r, c, QTableWidgetItem(v))
-        fl.addWidget(self.hist_table, 2)
+            id_item = QTableWidgetItem(f"#{rec['id']}")
+            id_item.setForeground(QColor("#9aa2ba"))
+            self.hist_table.setItem(r, 0, id_item)
 
-        btn_rb = QPushButton("Rollback Selected Repair")
-        btn_rb.clicked.connect(self._rollback_selected)
-        fl.addWidget(btn_rb)
-        self.tabs.addTab(fix_tab, "Fix It For Me && Rollback")
+            ts_item = QTableWidgetItem(str(rec["created_at"])[:19].replace("T", " "))
+            ts_item.setForeground(QColor("#a8b0c7"))
+            self.hist_table.setItem(r, 1, ts_item)
 
-        # Tab 2: Guide Me (structured, scannable, checkable step cards)
-        guide_tab = QWidget()
-        gl = QVBoxLayout(guide_tab)
-        gl.setContentsMargins(12, 12, 12, 10)
-        gl.setSpacing(10)
+            title_item = QTableWidgetItem(str(rec["title"]))
+            title_item.setForeground(QColor("#eef1fa"))
+            self.hist_table.setItem(r, 2, title_item)
 
+            is_rb = bool(rec["rolled_back"])
+            set_table_pill(
+                self.hist_table,
+                r,
+                3,
+                "Rolled Back" if is_rb else "Applied",
+                "neutral" if is_rb else "healthy",
+            )
+
+        self._sync_button_states()
+
+    def _sync_button_states(self) -> None:
+        has_repair = 0 <= self.repairs_list.currentRow() < len(self._proposed_repairs)
+        self.btn_apply.setEnabled((not self._busy) and has_repair)
+
+        h_row = self.hist_table.currentRow()
+        can_rb = (
+            (not self._busy)
+            and 0 <= h_row < len(self._repair_history)
+            and not bool(self._repair_history[h_row]["rolled_back"])
+        )
+        self.btn_rb.setEnabled(can_rb)
+
+    def _apply_selected(self) -> None:
+        row = self.repairs_list.currentRow()
+        if not (0 <= row < len(self._proposed_repairs)):
+            QMessageBox.information(self, "Select Repair", "Select a remaining repair first.")
+            return
+        self._on_apply_repair(self._proposed_repairs[row], self)
+
+    def _rollback_selected(self) -> None:
+        row = self.hist_table.currentRow()
+        if not (0 <= row < len(self._repair_history)):
+            QMessageBox.information(self, "Select Repair", "Select an applied repair to roll back.")
+            return
+        rec = self._repair_history[row]
+        if rec["rolled_back"]:
+            QMessageBox.information(self, "Already Rolled Back", "This repair was already rolled back.")
+            return
+        self._on_rollback_repair(int(rec["id"]), self)
+
+
+class GuideMeDialog(FramelessDialog):
+    """Dedicated frameless popup for the interactive Step-by-Step Manual Guide with download links."""
+
+    def __init__(
+        self,
+        *,
+        report: Optional[DiagnosticReport],
+        installed_mods: Optional[list[ModMetadata]] = None,
+        instance: Optional[MinecraftInstance] = None,
+        mod_repository: Any = None,
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(
+            "Step-by-Step Manual Guide",
+            icon_name="bulb",
+            parent=parent,
+        )
+        self.set_dialog_min_size(740, 560)
+        self._installed_mods = list(installed_mods or [])
+        self._instance = instance
+        self._mod_repository = mod_repository
+        self._link_workers: list[FunctionWorker] = []
         self._guide_cards: list[_GuideStepCard] = []
+
+        gl = self.body_layout
         steps = list(report.manual_guide_steps) if (report and report.manual_guide_steps) else []
 
         if steps:
             g_hdr = QHBoxLayout()
             g_hdr.setSpacing(10)
 
-            g_title_col = QVBoxLayout()
-            g_title_col.setSpacing(2)
-            g_title = QLabel("Step-by-Step Manual Guide")
-            g_title.setStyleSheet("font-size: 14.5px; font-weight: 700; color: #f4f6fc;")
             g_sub = QLabel("Follow each step in order — click any step number to check it off as you go.")
-            g_sub.setStyleSheet("font-size: 12px; color: #8c93a8;")
-            g_title_col.addWidget(g_title)
-            g_title_col.addWidget(g_sub)
-            g_hdr.addLayout(g_title_col, 1)
+            g_sub.setStyleSheet("font-size: 12.2px; color: #959db5;")
+            g_hdr.addWidget(g_sub, 1)
 
             self._guide_progress_lbl = QLabel(f"0 / {len(steps)} done")
             self._guide_progress_lbl.setStyleSheet(
@@ -805,11 +1014,6 @@ class LogsAndRepairsDialog(FramelessDialog):
             gl.addWidget(empty_card)
             gl.addStretch(1)
 
-        self.tabs.addTab(guide_tab, "Guide Me")
-
-        self.tabs.setCurrentIndex(max(0, min(initial_tab, 2)))
-        lay.addWidget(self.tabs, 1)
-
     def _update_guide_progress(self, _checked: bool = False) -> None:
         total = len(self._guide_cards)
         done = sum(1 for c in self._guide_cards if c.is_done)
@@ -889,51 +1093,6 @@ class LogsAndRepairsDialog(FramelessDialog):
         if hasattr(self, "_btn_copy_guide"):
             self._btn_copy_guide.setText("  Copy Guide")
             self._btn_copy_guide.setIcon(make_icon("copy", size=14, color="#d0d6e8"))
-
-    def _add_files(self) -> None:
-        added = self._on_add_external()
-        for p in added:
-            if p not in self._log_paths:
-                self._log_paths.append(p)
-                item = QListWidgetItem(f"[Attached] {p.name}")
-                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-                item.setCheckState(Qt.Checked)
-                self.logs_list.addItem(item)
-
-    def _trigger_rules(self) -> None:
-        self.accept()
-        self._on_run_rules_only()
-
-    def _apply_selected(self) -> None:
-        row = self.repairs_list.currentRow()
-        if not (0 <= row < len(self._proposed_repairs)):
-            QMessageBox.information(self, "Select Repair", "Select a proposed repair first.")
-            return
-        act = self._proposed_repairs[row]
-        self.accept()
-        self._on_apply_repair(act)
-
-    def _rollback_selected(self) -> None:
-        row = self.hist_table.currentRow()
-        if not (0 <= row < len(self._repair_history)):
-            QMessageBox.information(self, "Select Repair", "Select an applied repair to roll back.")
-            return
-        rec = self._repair_history[row]
-        if rec["rolled_back"]:
-            QMessageBox.information(self, "Already Rolled Back", "This repair was already rolled back.")
-            return
-        self.accept()
-        self._on_rollback_repair(int(rec["id"]))
-
-    def get_checked_paths(self) -> set[Path]:
-        out: set[Path] = set()
-        for idx in range(self.logs_list.count()):
-            if self.logs_list.item(idx).checkState() == Qt.Checked and idx < len(self._log_paths):
-                out.add(self._log_paths[idx])
-        return out
-
-    def get_pasted_text(self) -> str:
-        return self.pasted_edit.toPlainText().strip()
 
 
 class _ChatLineInput(QPlainTextEdit):
@@ -1566,6 +1725,8 @@ class TroubleshootPage(QWidget):
         self._repair_history: list[dict[str, Any]] = []
         self._chat_history: list[dict[str, str]] = []
         self._bubble_rows: list[ChatBubbleRow] = []
+        self._fix_buttons: list[QPushButton] = []
+        self._active_fix_dialog: Optional[FixItDialog] = None
         self._active_progress_row: Optional[_AnalysisProgressRow] = None
         self._active_thinking_row: Optional[_ThinkingBubbleRow] = None
         self._logs_changed_since_diag: bool = False
@@ -1604,7 +1765,7 @@ class TroubleshootPage(QWidget):
         self.btn_view_logs = QPushButton("  View Logs")
         self.btn_view_logs.setIcon(make_icon("folder", size=15, color="#cfd5e6"))
         self.btn_view_logs.setCursor(Qt.PointingHandCursor)
-        self.btn_view_logs.clicked.connect(lambda: self._open_logs_dialog(initial_tab=0))
+        self.btn_view_logs.clicked.connect(self._open_log_sources_dialog)
 
         self.btn_new_chat = QPushButton("  New Chat")
         self.btn_new_chat.setObjectName("PrimaryButton")
@@ -1986,6 +2147,7 @@ class TroubleshootPage(QWidget):
 
     def _reset_chat(self) -> None:
         self._chat_history.clear()
+        self._fix_buttons.clear()
         self._pasted_log_text = ""
         self._latest_report = None
         self._proposed_repairs = []
@@ -2027,6 +2189,8 @@ class TroubleshootPage(QWidget):
             self._reset_chat()
         else:
             self._update_logs_button_badge()
+            if self._latest_report is not None and scan_result is not None:
+                self._sync_live_repairs_from_scan()
 
     def _discover_logs(self) -> None:
         self._log_paths = []
@@ -2074,22 +2238,77 @@ class TroubleshootPage(QWidget):
                 )
             )
 
-    def _open_logs_dialog(self, initial_tab: int = 0) -> None:
-        dlg = LogsAndRepairsDialog(
+    def _register_fix_button(self, btn: QPushButton) -> None:
+        """Track a 'Fix It For Me (N)' button so its count updates live as repairs complete or roll back."""
+        self._fix_buttons.append(btn)
+        self._apply_fix_button_state(btn, len(self._proposed_repairs))
+
+    def _apply_fix_button_state(self, btn: QPushButton, remaining: int) -> None:
+        if remaining > 0:
+            btn.setText(f"Fix It For Me ({remaining})")
+            btn.setObjectName("PrimaryButton")
+            btn.setStyleSheet("")
+        else:
+            btn.setText("✓  All Fixed")
+            btn.setObjectName("")
+            btn.setStyleSheet(
+                "QPushButton { background-color: #142e20; border: 1px solid #285c40; color: #7bf0a8; "
+                "border-radius: 9px; padding: 6px 14px; font-weight: 700; font-size: 13px; }"
+                "QPushButton:hover { background-color: #193b29; border-color: #4ade80; }"
+            )
+        btn.style().unpolish(btn)
+        btn.style().polish(btn)
+
+    def _sync_live_fix_ui(self) -> None:
+        """Push live remaining repair count and history to all chat buttons, sidebar cards, and open FixItDialog."""
+        remaining = len(self._proposed_repairs)
+        alive: list[QPushButton] = []
+        for btn in self._fix_buttons:
+            try:
+                self._apply_fix_button_state(btn, remaining)
+                alive.append(btn)
+            except RuntimeError:
+                pass
+        self._fix_buttons = alive
+
+        if self._latest_report is not None:
+            self._update_right_panel(self._latest_report, self._proposed_repairs)
+        if self._active_fix_dialog is not None:
+            try:
+                self._active_fix_dialog.refresh_state(self._proposed_repairs, self._repair_history)
+            except RuntimeError:
+                self._active_fix_dialog = None
+
+    def _sync_live_repairs_from_scan(self) -> None:
+        """Recompute live findings & remaining safe repairs from the latest mod scan."""
+        if not self._instance or self._scan_result is None:
+            return
+        selected_logs = [p for p in self._log_paths if p in self._checked_log_paths]
+        user_desc = self._latest_report.user_description if self._latest_report else ""
+        fresh_report = self.context.diagnostic_engine.run_diagnosis(
+            self._instance,
+            user_description=user_desc,
+            log_files=selected_logs,
+            pasted_log_text=self._pasted_log_text,
+            scan_result=self._scan_result,
+            use_ai=False,
+            persist=False,
+        )
+        fresh_repairs = self.context.repair_manager.propose_repairs(
+            self._instance, fresh_report, scan_result=self._scan_result
+        )
+        self._latest_report = fresh_report
+        self._proposed_repairs = fresh_repairs
+        self._refresh_repair_history()
+        self._sync_live_fix_ui()
+
+    def _open_log_sources_dialog(self) -> None:
+        dlg = LogSourcesDialog(
             log_paths=self._log_paths,
             checked_paths=self._checked_log_paths,
             pasted_text=self._pasted_log_text,
-            report=self._latest_report,
-            proposed_repairs=self._proposed_repairs,
-            repair_history=self._repair_history,
             on_add_external=self._add_external_log_files,
-            on_apply_repair=self._apply_repair_action,
-            on_rollback_repair=self._rollback_repair_by_id,
             on_run_rules_only=self._run_rule_based_check,
-            installed_mods=list(self._scan_result.mods) if self._scan_result else [],
-            instance=self._instance,
-            mod_repository=self.context.mod_repository,
-            initial_tab=initial_tab,
             parent=self,
         )
         dlg.exec()
@@ -2100,6 +2319,32 @@ class TroubleshootPage(QWidget):
         self._checked_log_paths = new_checked
         self._pasted_log_text = new_pasted
         self._update_logs_button_badge()
+
+    def _open_fix_dialog(self) -> None:
+        self._refresh_repair_history()
+        dlg = FixItDialog(
+            proposed_repairs=self._proposed_repairs,
+            repair_history=self._repair_history,
+            on_apply_repair=self._apply_repair_action,
+            on_rollback_repair=self._rollback_repair_by_id,
+            parent=self,
+        )
+        self._active_fix_dialog = dlg
+        try:
+            dlg.exec()
+        finally:
+            if self._active_fix_dialog is dlg:
+                self._active_fix_dialog = None
+
+    def _open_guide_dialog(self) -> None:
+        dlg = GuideMeDialog(
+            report=self._latest_report,
+            installed_mods=list(self._scan_result.mods) if self._scan_result else [],
+            instance=self._instance,
+            mod_repository=self.context.mod_repository,
+            parent=self,
+        )
+        dlg.exec()
 
     def _refresh_repair_history(self) -> None:
         self._repair_history = (
@@ -2432,14 +2677,15 @@ class TroubleshootPage(QWidget):
                 btn_fix.setObjectName("PrimaryButton")
                 btn_fix.setCursor(Qt.PointingHandCursor)
                 btn_fix.setFixedHeight(32)
-                btn_fix.clicked.connect(lambda: self._open_logs_dialog(initial_tab=1))
+                btn_fix.clicked.connect(self._open_fix_dialog)
+                self._register_fix_button(btn_fix)
                 footer_btns.append(btn_fix)
 
             btn_guide = QPushButton("Guide Me")
             btn_guide.setObjectName("ChipButton")
             btn_guide.setCursor(Qt.PointingHandCursor)
             btn_guide.setFixedHeight(32)
-            btn_guide.clicked.connect(lambda: self._open_logs_dialog(initial_tab=2))
+            btn_guide.clicked.connect(self._open_guide_dialog)
             footer_btns.append(btn_guide)
 
         bubble_html = "".join(parts)
@@ -2698,20 +2944,21 @@ class TroubleshootPage(QWidget):
             btn_fix = QPushButton(f"Fix It For Me ({len(repairs)})")
             btn_fix.setObjectName("PrimaryButton")
             btn_fix.setCursor(Qt.PointingHandCursor)
-            btn_fix.clicked.connect(lambda: self._open_logs_dialog(initial_tab=1))
+            btn_fix.clicked.connect(self._open_fix_dialog)
+            self._register_fix_button(btn_fix)
             foot.addWidget(btn_fix)
 
         btn_guide = QPushButton("Guide Me")
         btn_guide.setObjectName("ChipButton")
         btn_guide.setCursor(Qt.PointingHandCursor)
-        btn_guide.clicked.connect(lambda: self._open_logs_dialog(initial_tab=2))
+        btn_guide.clicked.connect(self._open_guide_dialog)
         foot.addWidget(btn_guide)
 
         if self._repair_history:
             btn_rb = QPushButton("Repair History / Rollback")
             btn_rb.setObjectName("ChipButton")
             btn_rb.setCursor(Qt.PointingHandCursor)
-            btn_rb.clicked.connect(lambda: self._open_logs_dialog(initial_tab=1))
+            btn_rb.clicked.connect(self._open_fix_dialog)
             foot.addWidget(btn_rb)
         foot.addStretch()
         cl.addLayout(foot)
@@ -2889,7 +3136,7 @@ class TroubleshootPage(QWidget):
             if len(self._proposed_repairs) == 1:
                 self._apply_repair_action(self._proposed_repairs[0])
             else:
-                self._open_logs_dialog(initial_tab=1)
+                self._open_fix_dialog()
         else:
             self._send_quick_prompt("Analyze my attached Minecraft logs and installed mods for errors.")
 
@@ -2907,13 +3154,16 @@ class TroubleshootPage(QWidget):
         self.on_scan_requested()
         self._discover_logs()
 
-    def _apply_repair_action(self, action: RepairAction) -> None:
+    def _apply_repair_action(
+        self, action: RepairAction, dialog_parent: Optional[QWidget] = None
+    ) -> None:
         if not self._instance:
             return
+        parent_w = dialog_parent or self
         running = detect_running_minecraft()
         if running:
             reply = QMessageBox.warning(
-                self,
+                parent_w,
                 "Minecraft Appears to Be Running",
                 "Minecraft appears to be running:\n- "
                 + "\n- ".join(running)
@@ -2924,13 +3174,24 @@ class TroubleshootPage(QWidget):
             if reply != QMessageBox.Yes:
                 return
 
-        dlg = RepairPreviewDialog(action, parent=self)
+        dlg = RepairPreviewDialog(action, parent=parent_w)
         if dlg.exec() != QDialog.Accepted:
             return
 
         inst = self._instance
+        if self._active_fix_dialog is not None:
+            self._active_fix_dialog.set_busy(True, "Applying repair...")
 
-        def _done(res: RepairResult) -> None:
+        def _work(progress_callback=None) -> tuple[RepairResult, ScanResult]:
+            res = self.context.repair_manager.apply_repair(
+                inst, action, progress_callback=progress_callback
+            )
+            fresh_scan = self.context.mod_scanner.scan_instance(inst, persist=True)
+            return res, fresh_scan
+
+        def _done(payload: tuple[RepairResult, ScanResult]) -> None:
+            res, fresh_scan = payload
+            self._scan_result = fresh_scan
             self._insert_chat_widget(
                 ChatBubbleRow(
                     "Repair Applied",
@@ -2939,30 +3200,42 @@ class TroubleshootPage(QWidget):
                     max_bubble_width=self._compute_bubble_max_width("ai"),
                 )
             )
-            self._refresh_repair_history()
+            self._sync_live_repairs_from_scan()
+            if self._active_fix_dialog is not None:
+                self._active_fix_dialog.set_busy(False)
             self.on_scan_requested()
+
+        def _err(msg: str) -> None:
+            if self._active_fix_dialog is not None:
+                self._active_fix_dialog.set_busy(False)
+            QMessageBox.critical(parent_w, "Repair Failed", msg)
 
         self.run_background(
             f"Applying repair: {action.title}",
-            self.context.repair_manager.apply_repair,
-            inst,
-            action,
+            _work,
             pass_progress=True,
             on_result=_done,
+            on_error=_err,
         )
 
-    def _rollback_repair_by_id(self, repair_id: int) -> None:
+    def _rollback_repair_by_id(
+        self, repair_id: int, dialog_parent: Optional[QWidget] = None
+    ) -> None:
         if not self._instance:
             return
+        parent_w = dialog_parent or self
         reply = QMessageBox.question(
-            self,
+            parent_w,
             "Confirm Rollback",
             f"Roll back repair #{repair_id}?",
         )
         if reply != QMessageBox.Yes:
             return
+        if self._active_fix_dialog is not None:
+            self._active_fix_dialog.set_busy(True, "Rolling back...")
         try:
             msg = self.context.repair_manager.rollback_repair(self._instance, repair_id)
+            self._scan_result = self.context.mod_scanner.scan_instance(self._instance, persist=True)
             self._insert_chat_widget(
                 ChatBubbleRow(
                     "Rollback",
@@ -2971,7 +3244,10 @@ class TroubleshootPage(QWidget):
                     max_bubble_width=self._compute_bubble_max_width("ai"),
                 )
             )
-            self._refresh_repair_history()
+            self._sync_live_repairs_from_scan()
             self.on_scan_requested()
         except Exception as exc:
-            QMessageBox.critical(self, "Rollback Failed", str(exc))
+            QMessageBox.critical(parent_w, "Rollback Failed", str(exc))
+        finally:
+            if self._active_fix_dialog is not None:
+                self._active_fix_dialog.set_busy(False)

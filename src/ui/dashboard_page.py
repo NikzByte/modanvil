@@ -616,7 +616,7 @@ class DashboardPage(QWidget):
         self._refresh_status_icon()
 
         self.lbl_status_headline.setStyleSheet(
-            f"font-size: {round(13.8 * s)}px; font-weight: 600; color: #eceef6; line-height: 1.35;"
+            f"font-size: {round(12.2 * s)}px; font-weight: 500; color: #dce1f0; line-height: 1.35;"
         )
 
         badge_d = round(25 * s)
@@ -644,7 +644,7 @@ class DashboardPage(QWidget):
 
     def _refresh_status_icon(self) -> None:
         s = self._last_scale if self._last_scale > 0 else 1.0
-        ic_sz = round(21 * s)
+        ic_sz = round(18 * s)
         if self._health_kind == "healthy":
             self.status_check_icon.setPixmap(render_svg_pixmap("check_circle", size=ic_sz, color="#4ade80"))
         elif self._health_kind == "error":

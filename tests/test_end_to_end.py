@@ -32,7 +32,14 @@ from ui.cleanup_page import CleanupPreviewDialog
 from ui.install_plan_dialog import InstallPlanDialog
 from ui.main_window import MainWindow
 from ui.settings_page import InstanceEditDialog
-from ui.troubleshoot_page import PasteLogDialog, RepairPreviewDialog, classify_chat_intent
+from ui.troubleshoot_page import (
+    FixItDialog,
+    GuideMeDialog,
+    LogSourcesDialog,
+    PasteLogDialog,
+    RepairPreviewDialog,
+    classify_chat_intent,
+)
 from ui.updates_page import UpdatePreviewDialog
 
 
@@ -231,11 +238,44 @@ def test_headless_ui_window_and_dialogs_smoke(tmp_path: Path) -> None:
     assert classify_chat_intent("exit code 1", scan.mods) == "diagnose"
     assert classify_chat_intent("sample", scan.mods) == "diagnose"
 
-    # Verify Troubleshoot chat rendering works cleanly
+    # Verify Troubleshoot chat rendering, 3 separate popups, and live Fix It For Me count updates
     report = ctx.diagnostic_engine.run_diagnosis(inst, user_description="Test chat", use_ai=False)
+    sample_repair = RepairAction(
+        action_type="disable_mod",
+        title="Disable sample",
+        reason="Test",
+        affected_mods=["sample"],
+    )
+    win.troubleshoot_page._latest_report = report
+    win.troubleshoot_page._proposed_repairs = [sample_repair]
     before_msgs = win.troubleshoot_page.chat_messages_layout.count()
-    win.troubleshoot_page._render_turn_result(report, [], requested_ai=False)
+    win.troubleshoot_page._render_turn_result(report, [sample_repair], requested_ai=False)
     assert win.troubleshoot_page.chat_messages_layout.count() == before_msgs + 1
+    assert len(win.troubleshoot_page._fix_buttons) == 1
+    assert win.troubleshoot_page._fix_buttons[0].text() == "Fix It For Me (1)"
+
+    assert LogSourcesDialog(
+        log_paths=[],
+        checked_paths=set(),
+        pasted_text="",
+        on_add_external=lambda: [],
+        on_run_rules_only=lambda: None,
+    ) is not None
+    fix_dlg = FixItDialog(
+        proposed_repairs=[sample_repair],
+        repair_history=[],
+        on_apply_repair=lambda _a, _w: None,
+        on_rollback_repair=lambda _id, _w: None,
+    )
+    assert fix_dlg._rem_badge.text() == "1 remaining"
+    win.troubleshoot_page._active_fix_dialog = fix_dlg
+    # Simulate clean rescan with 0 issues -> live button & FixItDialog must both update to 0 / All Fixed
+    win.troubleshoot_page.refresh(inst, scan)
+    assert len(win.troubleshoot_page._proposed_repairs) == 0
+    assert "All Fixed" in win.troubleshoot_page._fix_buttons[0].text()
+    assert fix_dlg._rem_badge.text() == "All Fixed"
+    win.troubleshoot_page._active_fix_dialog = None
+    assert GuideMeDialog(report=report, installed_mods=scan.mods, instance=inst) is not None
 
     win.close()
     app.processEvents()

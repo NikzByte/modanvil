@@ -15,7 +15,7 @@ def get_resource_root() -> Path:
     """Return the root directory containing bundled read-only resources."""
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         return Path(getattr(sys, "_MEIPASS"))
-    return Path(__file__).resolve().parent.parent
+    return Path(__file__).resolve().parent.parent.parent
 
 
 def get_resource_path(relative_path: str) -> Path:

@@ -7,7 +7,7 @@ project_root = Path(SPECPATH)
 
 a = Analysis(
     [str(project_root / "main.py")],
-    pathex=[str(project_root)],
+    pathex=[str(project_root), str(project_root / "src")],
     binaries=[],
     datas=[
         (str(project_root / "resources" / "error_patterns.json"), "resources"),
